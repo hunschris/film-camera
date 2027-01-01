@@ -116,7 +116,9 @@
   .albumItem.sel .chk { background:#e8b34b; border-color:#e8b34b; color:#191408; font-weight:700; }
   .albumItem.sel img { opacity:.75; }
   #albumEmpty { grid-column:1/-1; text-align:center; color:#9a958c; font-size:14px; padding:60px 20px; line-height:1.8; }
-  #albumFoot { display:flex; gap:10px; justify-content:center; padding:10px 16px calc(env(safe-area-inset-bottom) + 14px); flex-wrap:wrap; }
+  #albumFoot { display:flex; gap:10px; padding:10px 16px calc(env(safe-area-inset-bottom) + 10px); }
+  #albumFoot button { flex:1; padding:13px 6px; font-size:15px; white-space:nowrap; }
+  #albumDeleteBtn { background:#c0392b; border-color:#c0392b; color:#fff; font-weight:700; }
   #flash { position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:6; }
 </style>
 </head>
@@ -186,8 +188,8 @@
   <div id="albumGrid"></div>
   <div id="albumFoot">
     <button class="ghostbtn" id="albumSelectAllBtn" type="button">全選</button>
-    <button class="bigbtn" id="albumSaveBtn" type="button">儲存所選到相簿</button>
-    <button class="ghostbtn" id="albumDeleteBtn" type="button">刪除所選</button>
+    <button class="bigbtn" id="albumSaveBtn" type="button">儲存</button>
+    <button class="ghostbtn" id="albumDeleteBtn" type="button">刪除</button>
   </div>
 </div>
 
@@ -835,7 +837,7 @@ async function openAlbum() {
   $("album").classList.remove("hidden");
 }
 function syncAlbumSaveBtn() {
-  $("albumSaveBtn").textContent = albumSel.size ? "儲存所選（" + albumSel.size + "）到相簿" : "儲存所選到相簿";
+  $("albumSaveBtn").textContent = albumSel.size ? "儲存（" + albumSel.size + "）" : "儲存";
 }
 $("albumBtn").addEventListener("click", openAlbum);
 $("albumCloseBtn").addEventListener("click", () => $("album").classList.add("hidden"));
@@ -867,6 +869,7 @@ $("albumSaveBtn").addEventListener("click", async () => {
 });
 $("albumDeleteBtn").addEventListener("click", async () => {
   if (!albumSel.size) { toast("先揀相片"); return; }
+  if (!confirm("確定刪除所選 " + albumSel.size + " 張相片？刪除後無法復原。")) return;
   for (const id of albumSel) await albumDelete(id);
   toast("已刪除 " + albumSel.size + " 張");
   await refreshAlbumThumb();
