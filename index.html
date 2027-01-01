@@ -763,6 +763,8 @@ $("aspectBtn").addEventListener("click", () => {
     const dx = e.clientX - sx;
     if (axis === "x" && Math.abs(dx) > 42) setFilm(state.film + (dx < 0 ? 1 : -1), true);
     if (!axis && Math.abs(dx) < 14 && Math.abs(e.clientY - sy) < 14) {
+      const fb = document.getElementById("funnyBar");
+      if (fb) fb.classList.remove("open");
       const now = Date.now();
       if (now - lastTap < 350) {
         lastTap = 0;
@@ -1155,12 +1157,17 @@ FUNNY_EFFECTS.forEach((fx, i) => {
   b.addEventListener("click", () => {
     funnyEffect = i;
     [...funnyBar.children].forEach((el, j) => el.classList.toggle("sel", j === i));
+    funnyBar.classList.remove("open");
     drawStickersPreview();
   });
   funnyBar.appendChild(b);
 });
 funnyBar.children[0].classList.add("sel");
 $("funnyBtn").addEventListener("click", async () => {
+  if (funnyOn && !funnyBar.classList.contains("open")) {
+    funnyBar.classList.add("open");
+    return;
+  }
   if (funnyOn) {
     funnyOn = false; landmarks = null;
     $("funnyBtn").classList.remove("on");
