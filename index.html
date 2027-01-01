@@ -1041,19 +1041,34 @@ function drawStickersOne(ctx, W, H, lm) {
   let angle = Math.atan2(eyeR[1] - eyeL[1], eyeR[0] - eyeL[0]);
   /* front-camera mirror swaps eye sides: normalise so "up" stays up */
   if (Math.cos(angle) < 0) angle -= Math.sign(angle || 1) * Math.PI;
+  /* head pose from landmarks: yaw (turn left/right) + pitch (nod) */
+  const midCheek = [(cheekL[0] + cheekR[0]) / 2, (cheekL[1] + cheekR[1]) / 2];
+  const halfW = Math.max(fw / 2, 1);
+  const poseYaw = Math.max(-1, Math.min(1, (nose[0] - midCheek[0]) / halfW * 1.6));
+  const eyeMidY = (eyeL[1] + eyeR[1]) / 2, mouthPx = px(p.mouth);
+  const posePitch = Math.max(-1, Math.min(1,
+    ((nose[1] - eyeMidY) / Math.max(mouthPx[1] - eyeMidY, 1) - 0.55) * 2.2));
   ctx.save();
   ctx.translate(nose[0], nose[1]);
   ctx.rotate(angle);
+  /* squash sideways + shift with turn, dip with nod: pseudo-3D follow */
+  ctx.translate(poseYaw * fw * 0.05, posePitch * fw * 0.04);
+  ctx.scale(Math.sqrt(Math.max(0.35, 1 - 0.5 * poseYaw * poseYaw)), 1);
   const local = q => {   /* display px -> face-local coords (origin nose) */
     const dx = q[0] - nose[0], dy = q[1] - nose[1];
     const c = Math.cos(-angle), s = Math.sin(-angle);
-    return [dx * c - dy * s, dx * s + dy * c];
+    const lx = dx * c - dy * s, ly = dx * s + dy * c;
+    const sq = Math.sqrt(Math.max(0.35, 1 - 0.5 * poseYaw * poseYaw));
+    return [(lx - poseYaw * fw * 0.05) / sq, ly - posePitch * fw * 0.04];
   };
   const eL = local(eyeL), eR = local(eyeR);
   if (funnyEffect === 2) {
     /* cat ears: curved, fur-gradient, fluffy inner */
     [-1, 1].forEach(side => {
-      const cx = side * fw * 0.36, cy = -fw * 0.60, s = fw * 0.23;
+      const depth = 1 - side * poseYaw * 0.30;   /* far ear smaller */
+      const cx = side * fw * 0.36 - poseYaw * fw * 0.06;
+      const cy = -fw * 0.60 + Math.abs(poseYaw) * fw * 0.05 + posePitch * fw * 0.05;
+      const s = fw * 0.23 * depth;
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(side * 0.28);
