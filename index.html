@@ -811,8 +811,6 @@ $("flipBtn").addEventListener("click", async () => {
       toast("切換鏡頭失敗，已保留原鏡頭");
       try { await startCamera(); } catch (e2) { cameraError(e2); }
     }
-  } else {
-    toast(state.facing === "user" ? "將使用前置鏡頭" : "將使用後置鏡頭");
   }
 });
 
@@ -856,7 +854,6 @@ async function setZoom(z) {
   }
   state.zoom = z;
   syncZoomBar();
-  toast(z === 2 ? "2× 數碼變焦" : "1× 主鏡頭");
 }
 document.querySelectorAll("#zoomBar button").forEach(b =>
   b.addEventListener("click", () => setZoom(Number(b.dataset.z))));
