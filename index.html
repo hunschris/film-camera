@@ -1038,7 +1038,9 @@ function drawStickersOne(ctx, W, H, lm) {
   const cheekL = px(p.cheekL), cheekR = px(p.cheekR);
   const fw = Math.hypot(cheekR[0] - cheekL[0], cheekR[1] - cheekL[1]);
   if (!(fw > 10)) return false;
-  const angle = Math.atan2(eyeR[1] - eyeL[1], eyeR[0] - eyeL[0]);
+  let angle = Math.atan2(eyeR[1] - eyeL[1], eyeR[0] - eyeL[0]);
+  /* front-camera mirror swaps eye sides: normalise so "up" stays up */
+  if (Math.cos(angle) < 0) angle -= Math.sign(angle || 1) * Math.PI;
   ctx.save();
   ctx.translate(nose[0], nose[1]);
   ctx.rotate(angle);
