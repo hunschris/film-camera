@@ -1041,6 +1041,11 @@ function drawStickersOne(ctx, W, H, lm) {
   let angle = Math.atan2(eyeR[1] - eyeL[1], eyeR[0] - eyeL[0]);
   /* front-camera mirror swaps eye sides: normalise so "up" stays up */
   if (Math.cos(angle) < 0) angle -= Math.sign(angle || 1) * Math.PI;
+  /* hard guard: forehead must end up above nose in face-local coords */
+  const fore = px(p.forehead);
+  const fdx = fore[0] - nose[0], fdy = fore[1] - nose[1];
+  const foreLocalY = fdx * Math.sin(-angle) + fdy * Math.cos(-angle);
+  if (foreLocalY > 0) angle += Math.PI;
   /* head pose from landmarks: yaw (turn left/right) + pitch (nod) */
   const midCheek = [(cheekL[0] + cheekR[0]) / 2, (cheekL[1] + cheekR[1]) / 2];
   const halfW = Math.max(fw / 2, 1);

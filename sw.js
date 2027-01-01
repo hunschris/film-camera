@@ -1,6 +1,6 @@
 /* 底片相機 service worker: network-first for the page so updates
    arrive immediately, cache fallback for offline use. */
-const CACHE = "film-camera-v2";
+const CACHE = "film-camera-v3";
 const ASSETS = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
@@ -16,7 +16,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, {cache: "no-cache"})
       .then(res => {
         const copy = res.clone();
         caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
