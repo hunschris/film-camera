@@ -78,7 +78,7 @@
   /* ---------- bottom bar ---------- */
   #bottombar { position:fixed; left:0; right:0; bottom:var(--vvoffset,0px); z-index:10; background:#0b0b0d;
     display:flex; align-items:center; justify-content:space-between;
-    padding:8px 26px calc(env(safe-area-inset-bottom) * 0.5 + 6px); }
+    padding:8px 26px 8px; }
   #app { padding-bottom:104px; }
   .sidebtn { width:52px; height:52px; border-radius:50%; background:#1c1c20; border:1px solid #333338;
     color:#f2efe9; font-size:11px; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; }
@@ -116,7 +116,7 @@
   .albumItem.sel .chk { background:#e8b34b; border-color:#e8b34b; color:#191408; font-weight:700; }
   .albumItem.sel img { opacity:.75; }
   #albumEmpty { grid-column:1/-1; text-align:center; color:#9a958c; font-size:14px; padding:60px 20px; line-height:1.8; }
-  #albumFoot { display:flex; gap:10px; padding:10px 16px calc(env(safe-area-inset-bottom) + 10px); }
+  #albumFoot { display:flex; gap:10px; padding:10px 16px 10px; }
   #albumFoot button { flex:1; padding:13px 6px; font-size:15px; white-space:nowrap; }
   #albumDeleteBtn { background:#c0392b; border-color:#c0392b; color:#fff; font-weight:700; }
   #flash { position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:6; }
