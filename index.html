@@ -762,7 +762,6 @@ async function startCamera() {
   $("shutter").disabled = false;
   layout();
   if (typeof flashOn !== "undefined" && flashOn) applyFlash();
-  toast("相機解像度 " + video.videoWidth + "×" + video.videoHeight);
   const loop = () => {
     if (state.mode !== "camera") return;
     if (video.readyState >= 2 && video.videoWidth) {
