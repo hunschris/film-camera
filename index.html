@@ -64,9 +64,12 @@
   .film.sel .sw { border-color:#e8b34b; }
   .film.sel .nm { color:#ffd98a; font-weight:700; }
   /* ---------- adjustments ---------- */
-  #adjust { max-height:0; overflow:hidden; transition:max-height .3s ease; }
-  #adjust.open { max-height:300px; }
-  #adjustInner { padding:8px 18px 2px; display:grid; grid-template-columns:1fr 1fr; gap:4px 22px; }
+  #adjust { position:fixed; left:0; right:0; bottom:calc(var(--vvoffset,0px) + 92px); z-index:9;
+    background:rgba(16,16,20,.92); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border-top:1px solid #333338; border-radius:18px 18px 0 0;
+    transform:translateY(calc(100% + 100px)); transition:transform .32s ease; }
+  #adjust.open { transform:translateY(0); }
+  #adjustInner { padding:14px 18px 16px; display:grid; grid-template-columns:1fr 1fr; gap:4px 22px; }
   .ctl { display:flex; align-items:center; gap:8px; font-size:12.5px; color:#cfc9bd; padding:3px 0; }
   .ctl label { flex:0 0 34px; }
   .ctl output { flex:0 0 30px; text-align:right; color:#ffd98a; font-variant-numeric:tabular-nums; }
@@ -618,12 +621,28 @@ function setFilm(i, announce) {
 }
 
 /* ---------------- controls ---------------- */
+function doubleTapReset(el, apply) {
+  const ctl = el.closest(".ctl");
+  let lastTap = 0, downX = 0, downY = 0;
+  ctl.addEventListener("pointerdown", e => { downX = e.clientX; downY = e.clientY; });
+  ctl.addEventListener("pointerup", e => {
+    if (Math.abs(e.clientX - downX) > 12 || Math.abs(e.clientY - downY) > 12) return;
+    const now = Date.now();
+    if (now - lastTap < 350) { lastTap = 0; apply(); }
+    else lastTap = now;
+  });
+}
 function bindSlider(id, outId, key, fmt) {
   const el = $(id), out = $(outId);
   el.addEventListener("input", () => {
     state[key] = Number(el.value);
     out.textContent = fmt ? fmt(state[key]) : el.value;
     if (state.mode === "photo") drawPreview();
+  });
+  doubleTapReset(el, () => {
+    el.value = el.defaultValue;
+    el.dispatchEvent(new Event("input"));
+    toast(el.closest(".ctl").querySelector("label").textContent + "已重設");
   });
 }
 bindSlider("cGrain","oGrain","grain");
@@ -636,6 +655,12 @@ $("cExposure").addEventListener("input", e => {
   $("oExposure").textContent = (state.exposure > 0 ? "+" : "") + state.exposure.toFixed(1);
   if (state.mode === "photo") drawPreview();
 });
+doubleTapReset($("cExposure"), () => {
+  state.exposure = 0;
+  syncExposureUI();
+  if (state.mode === "photo") drawPreview();
+  toast("曝光已重設");
+});
 function syncExposureUI() {
   $("cExposure").value = Math.round(state.exposure * 100);
   $("oExposure").textContent = (state.exposure > 0 ? "+" : "") + state.exposure.toFixed(1);
@@ -643,7 +668,6 @@ function syncExposureUI() {
 $("adjustBtn").addEventListener("click", () => {
   const open = $("adjust").classList.toggle("open");
   $("adjustBtn").classList.toggle("on", open);
-  setTimeout(layout, 320);
 });
 let gridOn = false;
 try { gridOn = localStorage.getItem("film-grid") === "1"; } catch (e) {}
