@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>底片相機</title>
+<meta name="theme-color" content="#0b0b0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="底片相機">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; padding:0; height:100%; background:#0b0b0d; color:#f2efe9;
+    font-family:-apple-system, BlinkMacSystemFont, "PingFang TC", "PingFang HK", "Microsoft JhengHei", sans-serif;
+    overflow:hidden; overscroll-behavior:none; }
+  #app { display:flex; flex-direction:column; height:100dvh; }
+  /* ---------- top bar ---------- */
+  #topbar { display:flex; align-items:center; gap:8px; padding:calc(env(safe-area-inset-top) + 10px) 14px 8px; }
+  #topbar .title { font-size:17px; font-weight:700; letter-spacing:.14em; margin-right:auto; }
+  #topbar .title small { display:block; font-size:10px; font-weight:400; letter-spacing:.08em; color:#9a958c; margin-top:1px;}
+  .tbtn { background:#1c1c20; color:#f2efe9; border:1px solid #333338; border-radius:999px;
+    padding:7px 13px; font-size:13px; cursor:pointer; white-space:nowrap; }
+  .tbtn:active { background:#2a2a30; }
+  .tbtn.on { background:#e8b34b; color:#191408; border-color:#e8b34b; font-weight:700; }
+  /* ---------- viewfinder ---------- */
+  #stage { flex:1; position:relative; display:flex; align-items:center; justify-content:center; min-height:0; padding:2px 10px; }
+  #vfWrap { position:relative; touch-action:none; border-radius:14px; overflow:hidden; background:#000;
+    box-shadow:0 10px 40px rgba(0,0,0,.6); }
+  #gl { display:block; width:100%; height:100%; }
+  #filmName { position:absolute; left:0; right:0; top:14px; text-align:center; pointer-events:none;
+    font-size:15px; font-weight:700; letter-spacing:.3em; text-indent:.3em; color:#fff;
+    text-shadow:0 1px 10px rgba(0,0,0,.75); opacity:0; transition:opacity .35s; }
+  #filmName.show { opacity:1; }
+  #expHud { position:absolute; right:12px; top:50%; transform:translateY(-50%); pointer-events:none;
+    background:rgba(0,0,0,.45); border-radius:999px; padding:6px 10px; font-size:12px; color:#ffd98a;
+    opacity:0; transition:opacity .3s; }
+  #expHud.show { opacity:1; }
+  #hint { position:absolute; left:0; right:0; bottom:10px; text-align:center; pointer-events:none;
+    font-size:11px; color:rgba(255,255,255,.75); text-shadow:0 1px 6px rgba(0,0,0,.8); }
+  /* ---------- start / fallback overlay ---------- */
+  #startOverlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    gap:14px; background:linear-gradient(160deg,#17171c,#0b0b0d); padding:28px; text-align:center; z-index:5; }
+  #startOverlay .big { font-size:44px; }
+  #startOverlay h1 { font-size:22px; margin:0; letter-spacing:.2em; text-indent:.2em; }
+  #startOverlay p { margin:0; font-size:13.5px; line-height:1.7; color:#b8b3a9; max-width:320px; }
+  #startOverlay .err { color:#ff9d8a; display:none; }
+  .bigbtn { background:#e8b34b; color:#191408; border:0; border-radius:999px; padding:13px 34px;
+    font-size:16px; font-weight:700; cursor:pointer; }
+  .ghostbtn { background:transparent; color:#f2efe9; border:1px solid #45454d; border-radius:999px;
+    padding:12px 30px; font-size:15px; cursor:pointer; }
+  .hidden { display:none !important; }
+  /* ---------- film strip ---------- */
+  #filmStrip { display:flex; gap:8px; overflow-x:auto; padding:10px 14px 4px; scrollbar-width:none; }
+  #filmStrip::-webkit-scrollbar { display:none; }
+  .film { flex:0 0 auto; width:64px; cursor:pointer; text-align:center; }
+  .film .sw { height:44px; border-radius:9px; border:2px solid transparent; position:relative; overflow:hidden; }
+  .film .sw::after { content:""; position:absolute; inset:0;
+    background:radial-gradient(circle at 72% 22%, rgba(255,255,255,.85), rgba(255,255,255,0) 42%),
+               linear-gradient(180deg, rgba(0,0,0,0) 55%, rgba(0,0,0,.45)); }
+  .film .nm { font-size:11px; margin-top:4px; color:#a49f95; white-space:nowrap; }
+  .film.sel .sw { border-color:#e8b34b; }
+  .film.sel .nm { color:#ffd98a; font-weight:700; }
+  /* ---------- adjustments ---------- */
+  #adjust { max-height:0; overflow:hidden; transition:max-height .3s ease; }
+  #adjust.open { max-height:300px; }
+  #adjustInner { padding:8px 18px 2px; display:grid; grid-template-columns:1fr 1fr; gap:4px 22px; }
+  .ctl { display:flex; align-items:center; gap:8px; font-size:12.5px; color:#cfc9bd; padding:3px 0; }
+  .ctl label { flex:0 0 34px; }
+  .ctl output { flex:0 0 30px; text-align:right; color:#ffd98a; font-variant-numeric:tabular-nums; }
+  .ctl input[type=range] { flex:1; min-width:0; accent-color:#e8b34b; height:22px; }
+  .ctl .switch { flex:1; display:flex; justify-content:flex-end; }
+  .switch button { background:#26262c; color:#a49f95; border:1px solid #3a3a42; border-radius:999px;
+    padding:4px 14px; font-size:12px; cursor:pointer; }
+  .switch button.on { background:#e8b34b; color:#191408; border-color:#e8b34b; font-weight:700; }
+  /* ---------- bottom bar ---------- */
+  #bottombar { display:flex; align-items:center; justify-content:space-between;
+    padding:8px 26px calc(env(safe-area-inset-bottom) + 14px); }
+  .sidebtn { width:52px; height:52px; border-radius:50%; background:#1c1c20; border:1px solid #333338;
+    color:#f2efe9; font-size:11px; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; }
+  .sidebtn .ic { font-size:18px; line-height:1; }
+  .sidebtn.on { border-color:#e8b34b; color:#ffd98a; }
+  #shutter { width:74px; height:74px; border-radius:50%; border:4px solid #f2efe9; background:transparent;
+    cursor:pointer; padding:5px; }
+  #shutter span { display:block; width:100%; height:100%; border-radius:50%; background:#f2efe9; transition:transform .08s; }
+  #shutter:active span { transform:scale(.88); background:#e8b34b; }
+  #shutter:disabled { opacity:.35; }
+  /* ---------- result ---------- */
+  #result { position:fixed; inset:0; background:#0b0b0d; z-index:20; display:flex; flex-direction:column; }
+  #resultImgWrap { flex:1; display:flex; align-items:center; justify-content:center; min-height:0; padding:14px; }
+  #resultImg { max-width:100%; max-height:100%; border-radius:12px; box-shadow:0 10px 40px rgba(0,0,0,.6); }
+  #resultMeta { text-align:center; font-size:12px; color:#9a958c; padding:0 16px 6px; }
+  #resultBtns { display:flex; gap:10px; justify-content:center; padding:8px 16px calc(env(safe-area-inset-bottom) + 18px); flex-wrap:wrap; }
+  #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 110px); transform:translateX(-50%);
+    background:rgba(20,20,24,.92); border:1px solid #3a3a42; color:#f2efe9; border-radius:999px;
+    padding:9px 18px; font-size:13px; z-index:30; opacity:0; pointer-events:none; transition:opacity .3s; white-space:nowrap; }
+  #toast.show { opacity:1; }
+  #test-results { display:none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div class="title">底片相機<small>所有處理在本機完成，不上載相片</small></div>
+    <button class="tbtn" id="aspectBtn" type="button">3:4</button>
+    <button class="tbtn" id="flipBtn" type="button">切換鏡頭</button>
+  </div>
+
+  <div id="stage">
+    <div id="vfWrap">
+      <canvas id="gl"></canvas>
+      <div id="filmName"></div>
+      <div id="expHud"></div>
+      <div id="hint" class="hidden">左右掃換底片 · 上下拖調光暗</div>
+      <div id="startOverlay">
+        <div class="big">🎞️</div>
+        <h1>底片相機</h1>
+        <p id="startMsg">二十款原創底片風格，即時預覽、即影即有。<br>相片只在本機處理，不會上載。</p>
+        <p class="err" id="startErr"></p>
+        <button class="bigbtn" id="startCamBtn" type="button">開啟相機</button>
+        <button class="ghostbtn" id="startImportBtn" type="button">匯入相片套底片</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="filmStrip" aria-label="底片選擇"></div>
+
+  <div id="adjust">
+    <div id="adjustInner">
+      <div class="ctl"><label>曝光</label><input type="range" id="cExposure" min="-100" max="100" value="0"><output id="oExposure">0</output></div>
+      <div class="ctl"><label>顆粒</label><input type="range" id="cGrain" min="0" max="100" value="20"><output id="oGrain">20</output></div>
+      <div class="ctl"><label>暗角</label><input type="range" id="cVignette" min="0" max="100" value="35"><output id="oVignette">35</output></div>
+      <div class="ctl"><label>柔光</label><input type="range" id="cGlow" min="0" max="100" value="25"><output id="oGlow">25</output></div>
+      <div class="ctl"><label>美顏</label><input type="range" id="cBeauty" min="0" max="100" value="30"><output id="oBeauty">30</output></div>
+      <div class="ctl"><label>漏光</label><input type="range" id="cLeak" min="0" max="100" value="0"><output id="oLeak">0</output></div>
+    </div>
+  </div>
+
+  <div id="bottombar">
+    <button class="sidebtn" id="importBtn" type="button"><span class="ic">🖼️</span>匯入</button>
+    <button id="shutter" type="button" disabled aria-label="拍攝"><span></span></button>
+    <button class="sidebtn" id="adjustBtn" type="button"><span class="ic">🎚️</span>調整</button>
+  </div>
+</div>
+
+<div id="result" class="hidden">
+  <div id="resultImgWrap"><img id="resultImg" alt="拍攝結果"></div>
+  <div id="resultMeta"></div>
+  <div id="resultBtns">
+    <button class="bigbtn" id="shareBtn" type="button">分享／儲存</button>
+    <button class="ghostbtn" id="downloadBtn" type="button">下載</button>
+    <button class="ghostbtn" id="retakeBtn" type="button">返回</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+<input type="file" id="fileInput" accept="image/*" class="hidden">
+<video id="cam" playsinline muted class="hidden"></video>
+<pre id="test-results"></pre>
+
+<script>
+"use strict";
+/* ================================================================
+   底片相機 — original film-camera web app.
+   All looks are original parameter sets; rendering is one WebGL
+   shader shared by live preview, capture and imported photos.
+   ================================================================ */
+
+/* Film parameters:
+   temp  -1 cool .. +1 warm      tint -1 green .. +1 magenta
+   con   contrast multiplier     sat  saturation multiplier
+   fade  lifted/faded blacks     bw   0 colour .. 1 mono
+   sh    shadow tint [r,g,b]     hi   highlight tint [r,g,b]
+   split split-tone strength     grain/glow per-film boosts
+   leak  light-leak colour       sw   strip swatch gradient    */
+const FILMS = [
+  {name:"原色",     temp:0.02, tint:0.00, con:1.02, sat:1.03, fade:0.02, bw:0, sh:[0.00,0.00,0.00], hi:[0.00,0.00,0.00], split:0.0, grain:0.8, glow:0.6, leak:[1.0,0.55,0.25], sw:"linear-gradient(135deg,#cfd6dd,#7d8a96)"},
+  {name:"維港霓虹", temp:-0.10,tint:0.22, con:1.14, sat:1.28, fade:0.04, bw:0, sh:[-0.04,0.05,0.10],hi:[0.12,-0.02,0.08], split:0.9, grain:1.0, glow:1.4, leak:[1.0,0.30,0.55], sw:"linear-gradient(135deg,#0e3a4a,#c22a7a)"},
+  {name:"東京粉彩", temp:0.10, tint:0.14, con:0.88, sat:0.92, fade:0.16, bw:0, sh:[0.03,0.01,0.06], hi:[0.09,0.03,0.05], split:0.6, grain:0.7, glow:1.1, leak:[1.0,0.65,0.60], sw:"linear-gradient(135deg,#f6d9e2,#a8c6e8)"},
+  {name:"巴黎暖陽", temp:0.38, tint:0.06, con:1.04, sat:1.10, fade:0.08, bw:0, sh:[0.05,0.01,-0.04],hi:[0.12,0.06,-0.05], split:0.7, grain:0.9, glow:1.2, leak:[1.0,0.60,0.22], sw:"linear-gradient(135deg,#f2c078,#b45f3a)"},
+  {name:"京都青苔", temp:-0.06,tint:-0.20,con:1.00, sat:0.94, fade:0.07, bw:0, sh:[-0.03,0.06,0.00],hi:[0.04,0.06,-0.02], split:0.7, grain:0.9, glow:0.7, leak:[0.75,0.90,0.45],sw:"linear-gradient(135deg,#5d7a52,#2c4230)"},
+  {name:"首爾奶油", temp:0.14, tint:0.08, con:0.90, sat:0.96, fade:0.13, bw:0, sh:[0.04,0.02,0.03], hi:[0.08,0.05,0.02], split:0.5, grain:0.6, glow:1.3, leak:[1.0,0.72,0.50], sw:"linear-gradient(135deg,#f7e8d5,#e5b8a2)"},
+  {name:"紐約冷灰", temp:-0.30,tint:-0.04,con:1.16, sat:0.72, fade:0.03, bw:0, sh:[-0.02,0.02,0.07],hi:[0.00,0.01,0.05], split:0.8, grain:1.1, glow:0.4, leak:[0.55,0.70,1.0], sw:"linear-gradient(135deg,#8b98a5,#39434e)"},
+  {name:"哈瓦那褪色",temp:0.22,tint:-0.10,con:0.92, sat:0.98, fade:0.20, bw:0, sh:[-0.02,0.05,0.05],hi:[0.10,0.05,-0.03], split:0.8, grain:1.2, glow:0.9, leak:[1.0,0.50,0.20], sw:"linear-gradient(135deg,#e8b06a,#4f8a8b)"},
+  {name:"冰島冰藍", temp:-0.42,tint:0.02, con:1.06, sat:0.90, fade:0.06, bw:0, sh:[-0.04,0.02,0.10],hi:[-0.02,0.03,0.08], split:0.9, grain:0.9, glow:0.8, leak:[0.45,0.75,1.0], sw:"linear-gradient(135deg,#bcd9ea,#4a6f8f)"},
+  {name:"撒哈拉沙丘",temp:0.46,tint:0.04, con:1.08, sat:1.06, fade:0.05, bw:0, sh:[0.06,0.02,-0.06],hi:[0.13,0.07,-0.06], split:0.8, grain:1.0, glow:1.0, leak:[1.0,0.55,0.15], sw:"linear-gradient(135deg,#eec27f,#a8642c)"},
+  {name:"午夜爵士", temp:-0.22,tint:0.10, con:1.20, sat:0.82, fade:0.02, bw:0, sh:[-0.03,0.00,0.09],hi:[0.05,0.02,0.06], split:0.9, grain:1.3, glow:1.0, leak:[0.45,0.40,1.0], sw:"linear-gradient(135deg,#232a4a,#0d0f1e)"},
+  {name:"黑白銀鹽", temp:0.00, tint:0.00, con:1.10, sat:0.00, fade:0.05, bw:1, sh:[0.00,0.00,0.00], hi:[0.00,0.00,0.00], split:0.0, grain:1.0, glow:0.7, leak:[0.9,0.9,0.9],   sw:"linear-gradient(135deg,#e8e8e8,#3a3a3a)"},
+  {name:"黑白粗粒", temp:0.04, tint:0.00, con:1.30, sat:0.00, fade:0.01, bw:1, sh:[0.01,0.00,-0.01],hi:[0.02,0.01,0.00], split:0.3, grain:2.2, glow:0.5, leak:[0.9,0.85,0.8],  sw:"linear-gradient(135deg,#f2f2f2,#101010)"},
+  {name:"膠片日落", temp:0.40, tint:0.16, con:1.10, sat:1.22, fade:0.05, bw:0, sh:[0.05,-0.01,0.04],hi:[0.14,0.05,-0.04], split:0.9, grain:0.9, glow:1.8, leak:[1.0,0.42,0.18], sw:"linear-gradient(135deg,#ffb35c,#c23b5e)"},
+  {name:"海島清透", temp:-0.12,tint:-0.14,con:1.05, sat:1.20, fade:0.04, bw:0, sh:[-0.04,0.06,0.06],hi:[-0.02,0.05,0.04], split:0.7, grain:0.7, glow:0.9, leak:[0.40,0.95,0.80],sw:"linear-gradient(135deg,#8fe0d4,#2a7f9e)"},
+  {name:"復古婚紗", temp:0.16, tint:0.10, con:0.86, sat:0.88, fade:0.18, bw:0, sh:[0.04,0.02,0.04], hi:[0.09,0.05,0.03], split:0.6, grain:0.6, glow:1.9, leak:[1.0,0.75,0.60], sw:"linear-gradient(135deg,#fdf3ec,#d9b8c4)"},
+  {name:"霓虹夜市", temp:0.26, tint:0.18, con:1.13, sat:1.34, fade:0.03, bw:0, sh:[0.02,0.00,0.07], hi:[0.13,0.02,0.02], split:0.9, grain:1.1, glow:1.5, leak:[1.0,0.35,0.25], sw:"linear-gradient(135deg,#e8483f,#7a1e5e)"},
+  {name:"山霧清晨", temp:-0.18,tint:-0.06,con:0.90, sat:0.78, fade:0.15, bw:0, sh:[-0.02,0.03,0.06],hi:[0.01,0.03,0.05], split:0.7, grain:0.8, glow:1.1, leak:[0.70,0.85,0.95],sw:"linear-gradient(135deg,#c9d6d2,#6d857e)"},
+  {name:"紅磚舊城", temp:0.30, tint:0.02, con:1.06, sat:1.00, fade:0.10, bw:0, sh:[0.05,0.01,-0.03],hi:[0.10,0.05,-0.04], split:0.8, grain:1.2, glow:0.8, leak:[1.0,0.50,0.22], sw:"linear-gradient(135deg,#c47a52,#5e3a30)"},
+  {name:"櫻花季節", temp:0.08, tint:0.24, con:0.92, sat:1.05, fade:0.12, bw:0, sh:[0.04,0.00,0.05], hi:[0.11,0.03,0.06], split:0.7, grain:0.7, glow:1.4, leak:[1.0,0.60,0.70], sw:"linear-gradient(135deg,#fbd3e0,#e88bb0)"}
+];
+
+const ASPECTS = [
+  {label:"3:4",  w:3,  h:4},
+  {label:"1:1",  w:1,  h:1},
+  {label:"16:9", w:16, h:9}
+];
+
+const state = {
+  film: 1,
+  aspect: 0,
+  exposure: 0,          /* -1 .. 1 (stops-ish) */
+  grain: 20, vignette: 35, glow: 25, beauty: 30, leak: 0,
+  mode: "none",         /* none | camera | photo */
+  facing: "environment",
+  mirror: false,
+  srcW: 0, srcH: 0,
+  leakSeed: Math.random()
+};
+
+const $ = id => document.getElementById(id);
+const canvas = $("gl"), video = $("cam");
+let toastTimer = 0;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+/* ---------------- WebGL ---------------- */
+const gl = canvas.getContext("webgl", {preserveDrawingBuffer:true, antialias:false, alpha:false})
+        || canvas.getContext("experimental-webgl", {preserveDrawingBuffer:true});
+if (!gl) {
+  $("startErr").textContent = "此瀏覽器不支援 WebGL，無法套用底片效果。請改用較新的 Safari 或 Chrome。";
+  $("startErr").style.display = "block";
+  $("startCamBtn").disabled = true;
+}
+
+const VERT = `
+attribute vec2 aPos;
+varying vec2 vUv;
+void main(){ vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+const FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform sampler2D uTex;
+uniform vec2  uUvScale;    /* crop: sampled uv = (vUv-0.5)*scale+0.5 */
+uniform float uMirror;
+uniform vec2  uTexel;      /* 1/source size, for neighbour taps */
+uniform float uTime;
+uniform float uExposure;
+uniform vec4  uFilmA;      /* temp, tint, contrast, saturation */
+uniform vec4  uFilmB;      /* fade, bw, split, grainBoost */
+uniform vec3  uShadowTint;
+uniform vec3  uHighTint;
+uniform vec3  uLeakColor;
+uniform float uGlowBoost;
+uniform vec4  uUser;       /* grain, vignette, glow, beauty (0..1) */
+uniform float uLeak;       /* 0..1 */
+uniform float uLeakSeed;
+
+vec2 mapUv(vec2 uv){
+  vec2 p = (uv - 0.5) * uUvScale + 0.5;
+  if (uMirror > 0.5) p.x = 1.0 - p.x;
+  return p;
+}
+float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+void main(){
+  vec2 uv = mapUv(vUv);
+  vec3 col = texture2D(uTex, uv).rgb;
+
+  /* --- neighbour taps shared by beauty smoothing + soft glow --- */
+  float beauty = uUser.w;
+  float glowAmt = uUser.z * uGlowBoost;
+  if (beauty > 0.003 || glowAmt > 0.003) {
+    vec2 r = uTexel * (2.0 + beauty * 7.0);
+    vec3 sum = vec3(0.0); float wsum = 0.0;
+    vec3 bright = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+      float a = float(i) * 0.7853981;
+      vec2 off = vec2(cos(a), sin(a)) * r;
+      vec3 s = texture2D(uTex, uv + off).rgb;
+      /* bilateral-ish weight: keep edges, smooth flat skin areas */
+      float d = length(s - col);
+      float w = 1.0 / (1.0 + d * d * 90.0);
+      sum += s * w; wsum += w;
+      bright += max(s - 0.55, 0.0);
+    }
+    vec3 smoothCol = sum / max(wsum, 0.0001);
+    /* favour smoothing on skin-like tones, less elsewhere */
+    float skin = smoothstep(0.02, 0.10, col.r - col.b) * (1.0 - smoothstep(0.35, 0.75, abs(luma(col) - 0.55)));
+    col = mix(col, smoothCol, beauty * (0.35 + 0.65 * skin));
+    /* halation: warm bloom bleeding from highlights */
+    vec3 bloom = bright / 8.0;
+    col += bloom * glowAmt * vec3(1.05, 0.72, 0.50) * 1.6;
+    col = mix(col, col + (smoothCol - col) * 0.5, glowAmt * 0.35);
+  }
+
+  /* --- exposure --- */
+  col *= exp2(uExposure * 1.1);
+
+  /* --- film colour grade --- */
+  float temp = uFilmA.x, tint = uFilmA.y;
+  col.r *= 1.0 + temp * 0.16;  col.b *= 1.0 - temp * 0.16;
+  col.g *= 1.0 - tint * 0.08;  col.r *= 1.0 + tint * 0.05; col.b *= 1.0 + tint * 0.05;
+
+  float l = luma(col);
+  col = mix(vec3(l), col, uFilmA.w);                    /* saturation */
+  col = (col - 0.5) * uFilmA.z + 0.5;                   /* contrast */
+  col = col * (1.0 - uFilmB.x) + uFilmB.x * 0.5;       /* fade / lifted blacks */
+  col = mix(col, vec3(luma(col)), uFilmB.y);            /* black & white */
+
+  l = clamp(luma(col), 0.0, 1.0);
+  col += uShadowTint * (1.0 - l) * (1.0 - l) * uFilmB.z;
+  col += uHighTint * l * l * uFilmB.z;
+
+  /* soft highlight roll-off */
+  col = col / (1.0 + max(col - 0.82, 0.0) * 0.9);
+
+  /* --- light leak --- */
+  if (uLeak > 0.003) {
+    vec2 c1 = vec2(0.08 + uLeakSeed * 0.25, 1.02);
+    vec2 c2 = vec2(1.05, 0.15 + uLeakSeed * 0.35);
+    float g1 = exp(-dot(vUv - c1, vUv - c1) * 5.5);
+    float g2 = exp(-dot(vUv - c2, vUv - c2) * 8.0) * 0.7;
+    float streak = exp(-abs(vUv.x - (0.15 + uLeakSeed * 0.2)) * 9.0) * 0.35;
+    col += uLeakColor * (g1 + g2 + streak) * uLeak * 0.55;
+  }
+
+  /* --- vignette --- */
+  float vig = (1.0 - smoothstep(0.35, 0.95, length((vUv - 0.5) * vec2(1.15, 1.0))));
+  col *= mix(1.0, vig, uUser.y * 0.85);
+
+  /* --- grain --- */
+  float gAmt = uUser.x * uFilmB.w;
+  if (gAmt > 0.003) {
+    float n = hash(vUv * vec2(1920.0, 1440.0) + fract(uTime) * 371.0) - 0.5;
+    float gl2 = clamp(luma(col), 0.0, 1.0);
+    col += n * gAmt * 0.16 * (0.35 + 0.65 * (1.0 - abs(gl2 - 0.5) * 2.0));
+  }
+
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}`;
+
+let prog = null, uni = {}, tex = null;
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    console.error(gl.getShaderInfoLog(s));
+    throw new Error("shader compile failed: " + gl.getShaderInfoLog(s));
+  }
+  return s;
+}
+if (gl) {
+  prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VERT));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FRAG));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) console.error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "aPos");
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  ["uTex","uUvScale","uMirror","uTexel","uTime","uExposure","uFilmA","uFilmB",
+   "uShadowTint","uHighTint","uLeakColor","uGlowBoost","uUser","uLeak","uLeakSeed"]
+   .forEach(n => uni[n] = gl.getUniformLocation(prog, n));
+  tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.uniform1i(uni.uTex, 0);
+}
+
+/* crop scale: fill target aspect from source, centre crop */
+function uvScale(srcW, srcH, targetAspect) {
+  const srcAspect = srcW / srcH;
+  if (srcAspect > targetAspect) return [targetAspect / srcAspect, 1];
+  return [1, srcAspect / targetAspect];
+}
+
+function render(width, height) {
+  if (!gl || !state.srcW) return;
+  canvas.width = width; canvas.height = height;
+  gl.viewport(0, 0, width, height);
+  const f = FILMS[state.film];
+  const asp = ASPECTS[state.aspect];
+  const s = uvScale(state.srcW, state.srcH, asp.w / asp.h);
+  gl.uniform2f(uni.uUvScale, s[0], s[1]);
+  gl.uniform1f(uni.uMirror, state.mirror ? 1 : 0);
+  gl.uniform2f(uni.uTexel, 1 / state.srcW, 1 / state.srcH);
+  gl.uniform1f(uni.uTime, performance.now() / 1000);
+  gl.uniform1f(uni.uExposure, state.exposure);
+  gl.uniform4f(uni.uFilmA, f.temp, f.tint, f.con, f.sat);
+  gl.uniform4f(uni.uFilmB, f.fade, f.bw, f.split, f.grain);
+  gl.uniform3fv(uni.uShadowTint, f.sh);
+  gl.uniform3fv(uni.uHighTint, f.hi);
+  gl.uniform3fv(uni.uLeakColor, f.leak);
+  gl.uniform1f(uni.uGlowBoost, f.glow);
+  gl.uniform4f(uni.uUser, state.grain/100, state.vignette/100, state.glow/100, state.beauty/100);
+  gl.uniform1f(uni.uLeak, state.leak/100);
+  gl.uniform1f(uni.uLeakSeed, state.leakSeed);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+function uploadSource(source) {
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+}
+
+/* ---------------- layout ---------------- */
+function layout() {
+  const stage = $("stage"), wrap = $("vfWrap");
+  const asp = ASPECTS[state.aspect];
+  const availW = stage.clientWidth - 20, availH = stage.clientHeight - 4;
+  let w = availW, h = w * asp.h / asp.w;
+  if (h > availH) { h = availH; w = h * asp.w / asp.h; }
+  wrap.style.width = Math.floor(w) + "px";
+  wrap.style.height = Math.floor(h) + "px";
+  drawPreview();
+}
+function drawPreview() {
+  if (state.mode === "none") return;
+  const wrap = $("vfWrap");
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  render(Math.max(2, Math.round(wrap.clientWidth * dpr)),
+         Math.max(2, Math.round(wrap.clientHeight * dpr)));
+}
+window.addEventListener("resize", layout);
+window.addEventListener("orientationchange", () => setTimeout(layout, 250));
+
+/* ---------------- film strip ---------------- */
+const strip = $("filmStrip");
+FILMS.forEach((f, i) => {
+  const d = document.createElement("div");
+  d.className = "film"; d.dataset.i = i;
+  d.innerHTML = '<div class="sw" style="background:' + f.sw + '"></div><div class="nm">' + f.name + "</div>";
+  d.addEventListener("click", () => setFilm(i, true));
+  strip.appendChild(d);
+});
+let filmNameTimer = 0;
+function setFilm(i, announce) {
+  state.film = ((i % FILMS.length) + FILMS.length) % FILMS.length;
+  state.leakSeed = Math.random();
+  [...strip.children].forEach((el, j) => el.classList.toggle("sel", j === state.film));
+  const sel = strip.children[state.film];
+  if (sel) sel.scrollIntoView({behavior:"smooth", inline:"center", block:"nearest"});
+  if (announce) {
+    const n = $("filmName");
+    n.textContent = FILMS[state.film].name;
+    n.classList.add("show");
+    clearTimeout(filmNameTimer);
+    filmNameTimer = setTimeout(() => n.classList.remove("show"), 1100);
+  }
+  if (state.mode === "photo") drawPreview();
+}
+
+/* ---------------- controls ---------------- */
+function bindSlider(id, outId, key, fmt) {
+  const el = $(id), out = $(outId);
+  el.addEventListener("input", () => {
+    state[key] = Number(el.value);
+    out.textContent = fmt ? fmt(state[key]) : el.value;
+    if (state.mode === "photo") drawPreview();
+  });
+}
+bindSlider("cGrain","oGrain","grain");
+bindSlider("cVignette","oVignette","vignette");
+bindSlider("cGlow","oGlow","glow");
+bindSlider("cBeauty","oBeauty","beauty");
+bindSlider("cLeak","oLeak","leak");
+$("cExposure").addEventListener("input", e => {
+  state.exposure = Number(e.target.value) / 100;
+  $("oExposure").textContent = (state.exposure > 0 ? "+" : "") + state.exposure.toFixed(1);
+  if (state.mode === "photo") drawPreview();
+});
+function syncExposureUI() {
+  $("cExposure").value = Math.round(state.exposure * 100);
+  $("oExposure").textContent = (state.exposure > 0 ? "+" : "") + state.exposure.toFixed(1);
+}
+$("adjustBtn").addEventListener("click", () => {
+  const open = $("adjust").classList.toggle("open");
+  $("adjustBtn").classList.toggle("on", open);
+  setTimeout(layout, 320);
+});
+$("aspectBtn").addEventListener("click", () => {
+  state.aspect = (state.aspect + 1) % ASPECTS.length;
+  $("aspectBtn").textContent = ASPECTS[state.aspect].label;
+  layout();
+});
+
+/* ---------------- gestures on viewfinder ---------------- */
+(function gestures() {
+  const wrap = $("vfWrap");
+  let sx = 0, sy = 0, axis = null, startExp = 0, active = false;
+  wrap.addEventListener("pointerdown", e => {
+    if (state.mode === "none") return;
+    sx = e.clientX; sy = e.clientY; axis = null; active = true;
+    startExp = state.exposure;
+    wrap.setPointerCapture(e.pointerId);
+  });
+  wrap.addEventListener("pointermove", e => {
+    if (!active) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (!axis && Math.max(Math.abs(dx), Math.abs(dy)) > 14)
+      axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    if (axis === "y") {
+      state.exposure = Math.max(-1, Math.min(1, startExp - dy / 220));
+      syncExposureUI();
+      const hud = $("expHud");
+      hud.textContent = "曝光 " + (state.exposure > 0 ? "+" : "") + state.exposure.toFixed(1);
+      hud.classList.add("show");
+      if (state.mode === "photo") drawPreview();
+    }
+  });
+  function end(e) {
+    if (!active) return;
+    active = false;
+    const dx = e.clientX - sx;
+    if (axis === "x" && Math.abs(dx) > 42) setFilm(state.film + (dx < 0 ? 1 : -1), true);
+    setTimeout(() => $("expHud").classList.remove("show"), 500);
+    axis = null;
+  }
+  wrap.addEventListener("pointerup", end);
+  wrap.addEventListener("pointercancel", end);
+})();
+
+/* ---------------- camera ---------------- */
+let stream = null, rafId = 0;
+async function startCamera() {
+  stopCamera();
+  const constraints = {
+    audio: false,
+    video: {
+      facingMode: { ideal: state.facing },
+      width:  { ideal: 2560 },
+      height: { ideal: 1920 }
+    }
+  };
+  stream = await navigator.mediaDevices.getUserMedia(constraints);
+  video.srcObject = stream;
+  await video.play();
+  state.mode = "camera";
+  state.mirror = state.facing === "user";
+  state.srcW = video.videoWidth; state.srcH = video.videoHeight;
+  $("startOverlay").classList.add("hidden");
+  $("hint").classList.remove("hidden");
+  $("shutter").disabled = false;
+  layout();
+  const loop = () => {
+    if (state.mode !== "camera") return;
+    if (video.readyState >= 2 && video.videoWidth) {
+      if (video.videoWidth !== state.srcW) { state.srcW = video.videoWidth; state.srcH = video.videoHeight; }
+      uploadSource(video);
+      drawPreview();
+    }
+    rafId = requestAnimationFrame(loop);
+  };
+  cancelAnimationFrame(rafId);
+  loop();
+}
+function stopCamera() {
+  cancelAnimationFrame(rafId);
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  video.srcObject = null;
+}
+function cameraError(err) {
+  if (state.mode !== "none") return; /* user already imported a photo */
+  const box = $("startErr");
+  let msg;
+  if (!window.isSecureContext)
+    msg = "相機需要安全連線（HTTPS）先可以開啟。請用 https 網址開啟此頁，或先匯入相片使用。";
+  else if (err && (err.name === "NotAllowedError" || err.name === "SecurityError"))
+    msg = "相機權限被拒絕。請在瀏覽器設定允許此網站使用相機，再按「開啟相機」；或先匯入相片套底片。";
+  else if (err && (err.name === "NotFoundError" || err.name === "OverconstrainedError"))
+    msg = "找不到相機鏡頭。你仍然可以匯入相片套用底片效果。";
+  else
+    msg = "未能開啟相機（" + (err && err.name ? err.name : "未知錯誤") + "）。請再試一次，或匯入相片使用。";
+  box.textContent = msg;
+  box.style.display = "block";
+  $("startOverlay").classList.remove("hidden");
+}
+$("startCamBtn").addEventListener("click", async () => {
+  $("startErr").style.display = "none";
+  try { await startCamera(); } catch (e) { cameraError(e); }
+});
+$("flipBtn").addEventListener("click", async () => {
+  state.facing = state.facing === "environment" ? "user" : "environment";
+  if (state.mode === "camera") {
+    try { await startCamera(); }
+    catch (e) {
+      state.facing = state.facing === "environment" ? "user" : "environment";
+      toast("切換鏡頭失敗，已保留原鏡頭");
+      try { await startCamera(); } catch (e2) { cameraError(e2); }
+    }
+  } else {
+    toast(state.facing === "user" ? "將使用前置鏡頭" : "將使用後置鏡頭");
+  }
+});
+
+/* ---------------- import photo ---------------- */
+let photoSource = null;
+async function loadPhoto(file) {
+  let bmp = null;
+  try { bmp = await createImageBitmap(file, {imageOrientation: "from-image"}); }
+  catch (e) {
+    try { bmp = await createImageBitmap(file); } catch (e2) { bmp = null; }
+  }
+  if (!bmp) {
+    bmp = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  stopCamera();
+  photoSource = bmp;
+  state.mode = "photo";
+  state.mirror = false;
+  state.srcW = bmp.width; state.srcH = bmp.height;
+  uploadSource(bmp);
+  $("startOverlay").classList.add("hidden");
+  $("hint").classList.remove("hidden");
+  $("shutter").disabled = false;
+  $("shutter").setAttribute("aria-label", "匯出相片");
+  layout();
+  toast("已匯入相片，揀好底片後按圓掣匯出");
+}
+$("fileInput").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try { await loadPhoto(f); }
+  catch (err) { toast("讀取相片失敗，請換一張再試"); }
+});
+$("importBtn").addEventListener("click", () => $("fileInput").click());
+$("startImportBtn").addEventListener("click", () => $("fileInput").click());
+
+/* ---------------- capture / export ---------------- */
+let resultBlob = null, resultUrl = null, resultName = "";
+function captureSize() {
+  const asp = ASPECTS[state.aspect];
+  const s = uvScale(state.srcW, state.srcH, asp.w / asp.h);
+  let w = Math.round(state.srcW * s[0]);
+  let h = Math.round(state.srcH * s[1]);
+  const MAX = 4096;
+  if (Math.max(w, h) > MAX) {
+    const k = MAX / Math.max(w, h);
+    w = Math.round(w * k); h = Math.round(h * k);
+  }
+  return [w, h];
+}
+async function capture() {
+  if (state.mode === "none") return;
+  if (state.mode === "camera" && video.readyState >= 2) uploadSource(video);
+  if (state.mode === "photo" && photoSource) uploadSource(photoSource);
+  const [w, h] = captureSize();
+  render(w, h);
+  const blob = await new Promise(res => canvas.toBlob(res, "image/jpeg", 0.92));
+  drawPreview(); /* restore preview resolution */
+  if (!blob) { toast("匯出失敗，請再試一次"); return; }
+  resultBlob = blob;
+  if (resultUrl) URL.revokeObjectURL(resultUrl);
+  resultUrl = URL.createObjectURL(blob);
+  const d = new Date();
+  const pad = n => String(n).padStart(2, "0");
+  resultName = "film-" + FILMS[state.film].name + "-" +
+    d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + "-" +
+    pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + ".jpg";
+  $("resultImg").src = resultUrl;
+  $("resultMeta").textContent = FILMS[state.film].name + " · " + w + "×" + h +
+    " · " + (blob.size / 1024).toFixed(0) + " KB";
+  $("result").classList.remove("hidden");
+}
+$("shutter").addEventListener("click", capture);
+$("retakeBtn").addEventListener("click", () => $("result").classList.add("hidden"));
+$("downloadBtn").addEventListener("click", () => {
+  if (!resultBlob) return;
+  const a = document.createElement("a");
+  a.href = resultUrl; a.download = resultName;
+  document.body.appendChild(a); a.click(); a.remove();
+  toast("已開始下載；如無反應，請用「分享／儲存」");
+});
+$("shareBtn").addEventListener("click", async () => {
+  if (!resultBlob) return;
+  const file = new File([resultBlob], resultName, {type: "image/jpeg"});
+  if (navigator.canShare && navigator.canShare({files: [file]})) {
+    try { await navigator.share({files: [file], title: "底片相機"}); }
+    catch (e) { /* user cancelled */ }
+  } else {
+    window.open(resultUrl, "_blank");
+    toast("長按相片即可儲存到相簿");
+  }
+});
+
+/* ---------------- init ---------------- */
+setFilm(state.film, false);
+layout();
+if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.isSecureContext) {
+  startCamera().catch(cameraError);
+} else if (!window.isSecureContext) {
+  cameraError(null);
+}
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+
+/* ---------------- headless self-test (?test=1) ---------------- */
+if (new URLSearchParams(location.search).has("test")) {
+  (async () => {
+    const out = {films: FILMS.length, results: []};
+    try {
+      /* generated test image: colour blocks + gradient + skin-tone patch */
+      const c = document.createElement("canvas"); c.width = 800; c.height = 1000;
+      const x = c.getContext("2d");
+      const grad = x.createLinearGradient(0, 0, 800, 1000);
+      grad.addColorStop(0, "#7fb2d9"); grad.addColorStop(0.55, "#e8d9b0"); grad.addColorStop(1, "#3d5a44");
+      x.fillStyle = grad; x.fillRect(0, 0, 800, 1000);
+      x.fillStyle = "#e8b48f"; x.beginPath(); x.arc(400, 420, 170, 0, 7); x.fill();   /* skin patch */
+      x.fillStyle = "#c22a3a"; x.fillRect(60, 760, 220, 180);
+      x.fillStyle = "#1d4e89"; x.fillRect(520, 760, 220, 180);
+      x.fillStyle = "#ffffff"; x.fillRect(330, 60, 140, 90);
+      const bmp = await createImageBitmap(c);
+      photoSource = bmp; state.mode = "photo"; state.mirror = false;
+      state.srcW = bmp.width; state.srcH = bmp.height;
+      uploadSource(bmp);
+      $("startOverlay").classList.add("hidden");
+      $("shutter").disabled = false;
+      layout();
+
+      const sample = () => {
+        const px = new Uint8Array(4);
+        gl.readPixels(canvas.width >> 1, canvas.height >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return [px[0], px[1], px[2]];
+      };
+      const renderAndExport = async (label) => {
+        const [w, h] = captureSize();
+        render(w, h);
+        const centre = sample();
+        const blob = await new Promise(res => canvas.toBlob(res, "image/jpeg", 0.92));
+        out.results.push({label, film: FILMS[state.film].name, w, h,
+          bytes: blob ? blob.size : 0, centre});
+        drawPreview();
+        return centre;
+      };
+      setFilm(1, false);  const a = await renderAndExport("film-neon");
+      setFilm(11, false); const b = await renderAndExport("film-bw");
+      setFilm(3, false);  const d = await renderAndExport("film-paris");
+      out.filmDiffers = JSON.stringify(a) !== JSON.stringify(b) && JSON.stringify(a) !== JSON.stringify(d);
+      out.bwIsGrey = Math.abs(b[0]-b[1]) <= 2 && Math.abs(b[1]-b[2]) <= 2;
+      /* slider effect: exposure */
+      state.exposure = 0;   setFilm(0, false); const e0 = await renderAndExport("exp-0");
+      state.exposure = 0.8; const e1 = await renderAndExport("exp-plus");
+      out.exposureBrightens = (e1[0]+e1[1]+e1[2]) > (e0[0]+e0[1]+e0[2]);
+      state.exposure = 0;
+      /* grain + leak + beauty + glow all on: must still export */
+      state.grain = 90; state.leak = 80; state.beauty = 90; state.glow = 90; state.vignette = 80;
+      await renderAndExport("all-effects");
+      /* aspect switch */
+      state.aspect = 1; layout(); await renderAndExport("aspect-1x1");
+      state.aspect = 2; layout(); await renderAndExport("aspect-16x9");
+      out.ok = out.filmDiffers && out.bwIsGrey && out.exposureBrightens &&
+               out.results.every(r => r.bytes > 5000);
+    } catch (err) {
+      out.ok = false; out.error = String(err && err.message || err);
+    }
+    $("test-results").textContent = "TESTJSON:" + JSON.stringify(out);
+    document.title = out.ok ? "TEST-OK" : "TEST-FAIL";
+  })();
+}
+</script>
+</body>
+</html>
