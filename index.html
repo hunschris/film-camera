@@ -969,7 +969,8 @@ const FUNNY_EFFECTS = [
   {name:"👀 大眼",       warp:1},
   {name:"👄 闊嘴",       warp:2},
   {name:"🐱 貓耳狗鼻",   warp:0},
-  {name:"🕶️ 眼鏡鬍鬚",   warp:0}
+  {name:"🕶️ 眼鏡鬍鬚",   warp:0},
+  {name:"😎 黑超",       warp:0}
 ];
 const FACE_MESH_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/";
 let funnyOn = false, funnyEffect = 0;
@@ -1250,6 +1251,73 @@ function drawStickersOne(ctx, W, H, lm) {
       ctx.fill();
       ctx.restore();
     });
+  } else if (funnyEffect === 4) {
+    /* black shades: wayfarer lenses, shine, temples */
+    const lensW = fw * 0.44, lensH = fw * 0.36;
+    const lensPath = e => {
+      ctx.beginPath();
+      ctx.moveTo(e[0] - lensW / 2, e[1] - lensH * 0.42);
+      ctx.lineTo(e[0] + lensW / 2, e[1] - lensH * 0.42);
+      ctx.quadraticCurveTo(e[0] + lensW * 0.46, e[1] + lensH * 0.30,
+                           e[0] + lensW * 0.28, e[1] + lensH * 0.48);
+      ctx.quadraticCurveTo(e[0], e[1] + lensH * 0.58,
+                           e[0] - lensW * 0.28, e[1] + lensH * 0.48);
+      ctx.quadraticCurveTo(e[0] - lensW * 0.46, e[1] + lensH * 0.30,
+                           e[0] - lensW / 2, e[1] - lensH * 0.42);
+      ctx.closePath();
+    };
+    /* temples to ears */
+    ctx.strokeStyle = "#101012";
+    ctx.lineCap = "round";
+    ctx.lineWidth = Math.max(3, fw * 0.05);
+    ctx.beginPath();
+    ctx.moveTo(eL[0] - lensW / 2, eL[1] - lensH * 0.30);
+    ctx.lineTo(eL[0] - fw * 0.55, eL[1] - lensH * 0.18);
+    ctx.moveTo(eR[0] + lensW / 2, eR[1] - lensH * 0.30);
+    ctx.lineTo(eR[0] + fw * 0.55, eR[1] - lensH * 0.18);
+    ctx.stroke();
+    [eL, eR].forEach(e => {
+      ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,.40)";
+      ctx.shadowBlur = fw * 0.03;
+      ctx.shadowOffsetY = fw * 0.02;
+      lensPath(e);
+      const g = ctx.createLinearGradient(e[0], e[1] - lensH / 2, e[0], e[1] + lensH / 2);
+      g.addColorStop(0, "#3a3f4a");
+      g.addColorStop(0.45, "#14161c");
+      g.addColorStop(1, "#05060a");
+      ctx.fillStyle = g; ctx.fill();
+      ctx.restore();
+      lensPath(e);
+      ctx.strokeStyle = "#000";
+      ctx.lineWidth = Math.max(2, fw * 0.022);
+      ctx.stroke();
+      /* diagonal shine */
+      ctx.save();
+      lensPath(e); ctx.clip();
+      ctx.translate(e[0], e[1]); ctx.rotate(-0.5);
+      const sh = ctx.createLinearGradient(-lensW * 0.4, 0, lensW * 0.1, 0);
+      sh.addColorStop(0, "rgba(255,255,255,0)");
+      sh.addColorStop(0.5, "rgba(255,255,255,.38)");
+      sh.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.fillStyle = sh;
+      ctx.fillRect(-lensW * 0.4, -lensH, lensW * 0.5, lensH * 2);
+      ctx.fillStyle = "rgba(255,255,255,.16)";
+      ctx.fillRect(lensW * 0.18, -lensH, lensW * 0.10, lensH * 2);
+      ctx.restore();
+      /* gold rivet */
+      ctx.beginPath();
+      ctx.arc(e[0] + (e === eL ? -1 : 1) * lensW * 0.40, e[1] - lensH * 0.28,
+              Math.max(1.5, fw * 0.016), 0, Math.PI * 2);
+      ctx.fillStyle = "#e8b34b"; ctx.fill();
+    });
+    /* bridge + top bar */
+    ctx.strokeStyle = "#101012";
+    ctx.lineWidth = Math.max(3, fw * 0.045);
+    ctx.beginPath();
+    ctx.moveTo(eL[0] + lensW / 2, eL[1] - lensH * 0.34);
+    ctx.quadraticCurveTo(0, eL[1] - lensH * 0.55, eR[0] - lensW / 2, eR[1] - lensH * 0.34);
+    ctx.stroke();
   }
   ctx.restore();
   return true;
