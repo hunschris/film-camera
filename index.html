@@ -100,6 +100,24 @@
     padding:9px 18px; font-size:13px; z-index:30; opacity:0; pointer-events:none; transition:opacity .3s; white-space:nowrap; }
   #toast.show { opacity:1; }
   #test-results { display:none; }
+  /* ---------- in-app album ---------- */
+  #albumBtn { overflow:hidden; position:relative; }
+  #albumThumb { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none; }
+  #albumBtn.has #albumThumb { display:block; }
+  #albumBtn .lbl { position:relative; z-index:1; text-shadow:0 1px 4px #000; }
+  #album { position:fixed; inset:0; background:#0b0b0d; z-index:25; display:flex; flex-direction:column; }
+  #albumHead { display:flex; align-items:center; gap:8px; padding:calc(env(safe-area-inset-top) + 12px) 14px 10px; }
+  #albumHead .title { font-size:17px; font-weight:700; letter-spacing:.14em; margin-right:auto; }
+  #albumGrid { flex:1; overflow-y:auto; display:grid; grid-template-columns:repeat(3,1fr); gap:3px; padding:3px; align-content:start; }
+  .albumItem { position:relative; aspect-ratio:3/4; background:#1c1c20; cursor:pointer; }
+  .albumItem img { width:100%; height:100%; object-fit:cover; display:block; }
+  .albumItem .chk { position:absolute; top:6px; right:6px; width:24px; height:24px; border-radius:50%;
+    border:2px solid #fff; background:rgba(0,0,0,.35); color:#fff; font-size:14px; line-height:20px; text-align:center; }
+  .albumItem.sel .chk { background:#e8b34b; border-color:#e8b34b; color:#191408; font-weight:700; }
+  .albumItem.sel img { opacity:.75; }
+  #albumEmpty { grid-column:1/-1; text-align:center; color:#9a958c; font-size:14px; padding:60px 20px; line-height:1.8; }
+  #albumFoot { display:flex; gap:10px; justify-content:center; padding:10px 16px calc(env(safe-area-inset-bottom) + 14px); flex-wrap:wrap; }
+  #flash { position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:6; }
 </style>
 </head>
 <body>
@@ -116,6 +134,7 @@
       <div id="filmName"></div>
       <div id="expHud"></div>
       <div id="hint" class="hidden">左右掃換底片 · 上下拖調光暗</div>
+      <div id="flash"></div>
       <div id="startOverlay">
         <div class="big">🎞️</div>
         <h1>底片相機</h1>
@@ -142,7 +161,7 @@
   </div>
 
   <div id="bottombar">
-    <button class="sidebtn" id="importBtn" type="button"><span class="ic">🖼️</span>匯入</button>
+    <button class="sidebtn" id="albumBtn" type="button"><img id="albumThumb" alt=""><span class="lbl">相簿</span></button>
     <button id="shutter" type="button" disabled aria-label="拍攝"><span></span></button>
     <button class="sidebtn" id="adjustBtn" type="button"><span class="ic">🎚️</span>調整</button>
   </div>
@@ -155,6 +174,20 @@
     <button class="bigbtn" id="shareBtn" type="button">分享／儲存</button>
     <button class="ghostbtn" id="downloadBtn" type="button">下載</button>
     <button class="ghostbtn" id="retakeBtn" type="button">返回</button>
+  </div>
+</div>
+
+<div id="album" class="hidden">
+  <div id="albumHead">
+    <div class="title">相簿</div>
+    <button class="tbtn" id="albumImportBtn" type="button">匯入相片</button>
+    <button class="tbtn" id="albumCloseBtn" type="button">關閉</button>
+  </div>
+  <div id="albumGrid"></div>
+  <div id="albumFoot">
+    <button class="ghostbtn" id="albumSelectAllBtn" type="button">全選</button>
+    <button class="bigbtn" id="albumSaveBtn" type="button">儲存所選到相簿</button>
+    <button class="ghostbtn" id="albumDeleteBtn" type="button">刪除所選</button>
   </div>
 </div>
 
@@ -645,7 +678,7 @@ $("fileInput").addEventListener("change", async e => {
   try { await loadPhoto(f); }
   catch (err) { toast("讀取相片失敗，請換一張再試"); }
 });
-$("importBtn").addEventListener("click", () => $("fileInput").click());
+$("albumImportBtn").addEventListener("click", () => { $("album").classList.add("hidden"); $("fileInput").click(); });
 $("startImportBtn").addEventListener("click", () => $("fileInput").click());
 
 /* ---------------- capture / export ---------------- */
@@ -682,17 +715,29 @@ async function capture() {
   $("resultImg").src = resultUrl;
   $("resultMeta").textContent = FILMS[state.film].name + " · " + w + "×" + h +
     " · " + (blob.size / 1024).toFixed(0) + " KB";
-  $("result").classList.remove("hidden");
-  if (autoSave) saveResult();
+  if (autoSave) {
+    $("result").classList.remove("hidden");
+    saveResult();
+  } else {
+    /* stay on camera: flash + save into in-app album only */
+    const fl = $("flash");
+    fl.style.transition = "none"; fl.style.opacity = "0.85";
+    requestAnimationFrame(() => { fl.style.transition = "opacity .35s"; fl.style.opacity = "0"; });
+    try {
+      await albumAdd({blob, name: resultName, film: FILMS[state.film].name, w, h, ts: Date.now()});
+      await refreshAlbumThumb();
+      toast("已存入相簿");
+    } catch (e) { toast("存入相簿失敗，請再試"); }
+  }
 }
-let autoSave = true;
-try { autoSave = localStorage.getItem("film-auto-save") !== "0"; } catch (e) {}
+let autoSave = false;
+try { autoSave = localStorage.getItem("film-auto-save-v2") === "1"; } catch (e) {}
 function syncAutoSaveBtn() { $("autoSaveBtn").classList.toggle("on", autoSave); }
 $("autoSaveBtn").addEventListener("click", () => {
   autoSave = !autoSave;
-  try { localStorage.setItem("film-auto-save", autoSave ? "1" : "0"); } catch (e) {}
+  try { localStorage.setItem("film-auto-save-v2", autoSave ? "1" : "0"); } catch (e) {}
   syncAutoSaveBtn();
-  toast(autoSave ? "影完會即刻彈出儲存" : "影完先睇結果，再自己儲存");
+  toast(autoSave ? "影完會即刻彈出儲存" : "影完自動存入相簿，唔轉畫面");
 });
 syncAutoSaveBtn();
 async function saveResult() {
@@ -727,6 +772,107 @@ $("shareBtn").addEventListener("click", async () => {
     toast("長按相片即可儲存到相簿");
   }
 });
+
+/* ---------------- in-app album (IndexedDB) ---------------- */
+function albumDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("film-camera-album", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("photos", {keyPath: "id", autoIncrement: true});
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function albumTx(mode, fn) {
+  const db = await albumDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("photos", mode);
+    const req = fn(tx.objectStore("photos"));
+    tx.oncomplete = () => { db.close(); resolve(req && req.result); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  });
+}
+const albumAdd = rec => albumTx("readwrite", s => s.add(rec));
+const albumAll = () => albumTx("readonly", s => s.getAll());
+const albumDelete = id => albumTx("readwrite", s => s.delete(id));
+let albumPhotos = [], albumSel = new Set(), albumUrls = [];
+async function refreshAlbumThumb() {
+  try {
+    const all = (await albumAll()) || [];
+    all.sort((a, b) => b.ts - a.ts);
+    const btn = $("albumBtn");
+    if (all.length) {
+      if (btn.dataset.url) URL.revokeObjectURL(btn.dataset.url);
+      btn.dataset.url = URL.createObjectURL(all[0].blob);
+      $("albumThumb").src = btn.dataset.url;
+      btn.classList.add("has");
+    } else btn.classList.remove("has");
+  } catch (e) {}
+}
+async function openAlbum() {
+  albumSel.clear();
+  albumUrls.forEach(u => URL.revokeObjectURL(u)); albumUrls = [];
+  albumPhotos = ((await albumAll()) || []).sort((a, b) => b.ts - a.ts);
+  const grid = $("albumGrid");
+  grid.innerHTML = "";
+  if (!albumPhotos.length) {
+    grid.innerHTML = '<div id="albumEmpty">相簿未有相片<br>影完嘅相會自動存入呢度</div>';
+  }
+  for (const p of albumPhotos) {
+    const url = URL.createObjectURL(p.blob); albumUrls.push(url);
+    const div = document.createElement("div");
+    div.className = "albumItem";
+    div.innerHTML = '<img alt=""><div class="chk"></div>';
+    div.querySelector("img").src = url;
+    div.addEventListener("click", () => {
+      if (albumSel.has(p.id)) albumSel.delete(p.id); else albumSel.add(p.id);
+      div.classList.toggle("sel", albumSel.has(p.id));
+      div.querySelector(".chk").textContent = albumSel.has(p.id) ? "✓" : "";
+      syncAlbumSaveBtn();
+    });
+    grid.appendChild(div);
+  }
+  syncAlbumSaveBtn();
+  $("album").classList.remove("hidden");
+}
+function syncAlbumSaveBtn() {
+  $("albumSaveBtn").textContent = albumSel.size ? "儲存所選（" + albumSel.size + "）到相簿" : "儲存所選到相簿";
+}
+$("albumBtn").addEventListener("click", openAlbum);
+$("albumCloseBtn").addEventListener("click", () => $("album").classList.add("hidden"));
+$("albumSelectAllBtn").addEventListener("click", () => {
+  const all = albumSel.size === albumPhotos.length;
+  albumSel = new Set(all ? [] : albumPhotos.map(p => p.id));
+  document.querySelectorAll(".albumItem").forEach((div, i) => {
+    const on = albumSel.has(albumPhotos[i].id);
+    div.classList.toggle("sel", on);
+    div.querySelector(".chk").textContent = on ? "✓" : "";
+  });
+  syncAlbumSaveBtn();
+});
+$("albumSaveBtn").addEventListener("click", async () => {
+  const chosen = albumPhotos.filter(p => albumSel.has(p.id));
+  if (!chosen.length) { toast("先揀相片"); return; }
+  const files = chosen.map(p => new File([p.blob], p.name, {type: "image/jpeg"}));
+  if (navigator.canShare && navigator.canShare({files})) {
+    try { await navigator.share({files, title: "底片相機"}); }
+    catch (e) { /* user cancelled */ }
+  } else {
+    for (const p of chosen) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(p.blob); a.download = p.name;
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+    toast("已開始下載");
+  }
+});
+$("albumDeleteBtn").addEventListener("click", async () => {
+  if (!albumSel.size) { toast("先揀相片"); return; }
+  for (const id of albumSel) await albumDelete(id);
+  toast("已刪除 " + albumSel.size + " 張");
+  await refreshAlbumThumb();
+  openAlbum();
+});
+refreshAlbumThumb();
 
 /* ---------------- init ---------------- */
 setFilm(state.film, false);
