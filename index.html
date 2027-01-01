@@ -137,6 +137,7 @@
       <div class="ctl"><label>柔光</label><input type="range" id="cGlow" min="0" max="100" value="25"><output id="oGlow">25</output></div>
       <div class="ctl"><label>美顏</label><input type="range" id="cBeauty" min="0" max="100" value="30"><output id="oBeauty">30</output></div>
       <div class="ctl"><label>漏光</label><input type="range" id="cLeak" min="0" max="100" value="0"><output id="oLeak">0</output></div>
+      <div class="ctl"><label>儲存</label><span class="switch"><button type="button" id="autoSaveBtn">影完直接儲存</button></span></div>
     </div>
   </div>
 
@@ -680,6 +681,29 @@ async function capture() {
   $("resultMeta").textContent = FILMS[state.film].name + " · " + w + "×" + h +
     " · " + (blob.size / 1024).toFixed(0) + " KB";
   $("result").classList.remove("hidden");
+  if (autoSave) saveResult();
+}
+let autoSave = true;
+try { autoSave = localStorage.getItem("film-auto-save") !== "0"; } catch (e) {}
+function syncAutoSaveBtn() { $("autoSaveBtn").classList.toggle("on", autoSave); }
+$("autoSaveBtn").addEventListener("click", () => {
+  autoSave = !autoSave;
+  try { localStorage.setItem("film-auto-save", autoSave ? "1" : "0"); } catch (e) {}
+  syncAutoSaveBtn();
+  toast(autoSave ? "影完會即刻彈出儲存" : "影完先睇結果，再自己儲存");
+});
+syncAutoSaveBtn();
+async function saveResult() {
+  if (!resultBlob) return;
+  const file = new File([resultBlob], resultName, {type: "image/jpeg"});
+  if (navigator.canShare && navigator.canShare({files: [file]})) {
+    try { await navigator.share({files: [file], title: "底片相機"}); }
+    catch (e) { /* user cancelled; result page stays */ }
+  } else {
+    const a = document.createElement("a");
+    a.href = resultUrl; a.download = resultName;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
 }
 $("shutter").addEventListener("click", capture);
 $("retakeBtn").addEventListener("click", () => $("result").classList.add("hidden"));
