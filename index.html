@@ -834,14 +834,20 @@ async function setZoom(z) {
     try {
       const devs = await navigator.mediaDevices.enumerateDevices();
       ultra = devs.find(d => d.kind === "videoinput" &&
-        /ultra|超廣|超广|0\.5/i.test(d.label || ""));
+        /ultra|超廣|超广|0\.5/i.test(d.label || "") &&
+        !/front|user|facetime|前置|自拍/i.test(d.label || ""));
     } catch (e) {}
     if (!ultra) { toast("Safari 未開放超廣角鏡頭俾網頁"); return; }
     state.deviceId = ultra.deviceId; state.lens = "ultra"; state.zoom = 1;
-    try { await startCamera(); }
+    try {
+      await startCamera();
+      const track = stream && stream.getVideoTracks()[0];
+      const fm = track && track.getSettings && track.getSettings().facingMode;
+      if (fm === "user") throw new Error("front camera");
+    }
     catch (e) {
       state.deviceId = null; state.lens = "main";
-      toast("超廣角開啟失敗，已保留主鏡頭");
+      toast("Safari 未開放後置超廣角俾網頁，已保留主鏡頭");
       try { await startCamera(); } catch (e2) { cameraError(e2); }
     }
     syncZoomBar();
