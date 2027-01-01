@@ -358,10 +358,10 @@ uniform float uLeakSeed;
 uniform float uPixelMode;  /* 0 off, 1 Game Boy, 2 8-bit, 3 1-bit */
 uniform vec2  uPixelGrid;  /* pixel cells across / down the output frame */
 uniform float uFunnyMode;  /* 0 off, 1 big eyes, 2 wide mouth */
-uniform vec2  uEyeL;       /* display-space centres, vUv coords (y up) */
-uniform vec2  uEyeR;
-uniform vec2  uMouth;
-uniform float uFaceScale;  /* face width as fraction of frame width */
+uniform vec2  uEyeL[4];    /* display-space centres, vUv coords (y up) */
+uniform vec2  uEyeR[4];
+uniform vec2  uMouth[4];
+uniform float uFaceScale[4];  /* face width as fraction of frame width */
 uniform float uAspect;     /* output width / height */
 
 vec2 mapUv(vec2 uv){
@@ -396,16 +396,19 @@ void main(){
   if (uPixelMode > 0.5) pvUv = (cell + 0.5) / uPixelGrid;
   vec2 fxUv = pvUv;   /* snapped coords for leak/vignette/grain in pixel mode */
   /* --- funny face warp (display space, before crop/mirror mapping) --- */
-  if (uFunnyMode > 0.5 && uFaceScale > 0.01) {
-    float fw = uFaceScale * uAspect;   /* face width in aspect-corrected units */
-    if (uFunnyMode < 1.5) {            /* big eyes */
-      pvUv = bulge(pvUv, uEyeL, fw * 0.20, 0.48);
-      pvUv = bulge(pvUv, uEyeR, fw * 0.20, 0.48);
-    } else {                           /* wide mouth: pull samples in sideways */
-      vec2 d = (pvUv - uMouth) * vec2(uAspect, 1.0);
-      float fall = exp(-(d.x * d.x / pow(fw * 0.34, 2.0) + d.y * d.y / pow(fw * 0.17, 2.0)));
-      pvUv.x = uMouth.x + (pvUv.x - uMouth.x) * (1.0 - 0.52 * fall);
-      pvUv.y = uMouth.y + (pvUv.y - uMouth.y) * (1.0 - 0.28 * fall);
+  if (uFunnyMode > 0.5) {
+    for (int i = 0; i < 4; i++) {
+      if (uFaceScale[i] < 0.01) continue;
+      float fw = uFaceScale[i] * uAspect;
+      if (uFunnyMode < 1.5) {            /* big eyes */
+        pvUv = bulge(pvUv, uEyeL[i], fw * 0.20, 0.48);
+        pvUv = bulge(pvUv, uEyeR[i], fw * 0.20, 0.48);
+      } else {                           /* wide mouth */
+        vec2 d = (pvUv - uMouth[i]) * vec2(uAspect, 1.0);
+        float fall = exp(-(d.x * d.x / pow(fw * 0.34, 2.0) + d.y * d.y / pow(fw * 0.17, 2.0)));
+        pvUv.x = uMouth[i].x + (pvUv.x - uMouth[i].x) * (1.0 - 0.52 * fall);
+        pvUv.y = uMouth[i].y + (pvUv.y - uMouth[i].y) * (1.0 - 0.28 * fall);
+      }
     }
   }
   vec2 uv = mapUv(pvUv);
@@ -528,8 +531,11 @@ if (gl) {
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   ["uTex","uUvScale","uMirror","uTexel","uTime","uExposure","uFilmA","uFilmB",
    "uShadowTint","uHighTint","uLeakColor","uGlowBoost","uUser","uLeak","uLeakSeed",
-   "uPixelMode","uPixelGrid","uFunnyMode","uEyeL","uEyeR","uMouth","uFaceScale","uAspect"]
+   "uPixelMode","uPixelGrid","uFunnyMode","uAspect"]
    .forEach(n => uni[n] = gl.getUniformLocation(prog, n));
+  ["uEyeL","uEyeR","uMouth","uFaceScale"].forEach(n => {
+    uni[n] = [0,1,2,3].map(i => gl.getUniformLocation(prog, n + "[" + i + "]"));
+  });
   tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -577,10 +583,13 @@ function render(width, height) {
   /* funny face warp uniforms (0 when off / no fresh face / photo mode) */
   const fu = funnyUniforms();
   gl.uniform1f(uni.uFunnyMode, fu.mode);
-  gl.uniform2f(uni.uEyeL, fu.eyeL[0], fu.eyeL[1]);
-  gl.uniform2f(uni.uEyeR, fu.eyeR[0], fu.eyeR[1]);
-  gl.uniform2f(uni.uMouth, fu.mouth[0], fu.mouth[1]);
-  gl.uniform1f(uni.uFaceScale, fu.faceScale);
+  for (let i = 0; i < 4; i++) {
+    const f = fu.faces[i];
+    gl.uniform2f(uni.uEyeL[i], f ? f.eyeL[0] : 0.5, f ? f.eyeL[1] : 0.5);
+    gl.uniform2f(uni.uEyeR[i], f ? f.eyeR[0] : 0.5, f ? f.eyeR[1] : 0.5);
+    gl.uniform2f(uni.uMouth[i], f ? f.mouth[0] : 0.5, f ? f.mouth[1] : 0.5);
+    gl.uniform1f(uni.uFaceScale[i], f ? f.faceScale : 0);
+  }
   gl.uniform1f(uni.uAspect, width / height);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
@@ -998,24 +1007,31 @@ function facePoints(lm) {
   };
 }
 function funnyUniforms() {
-  const off = {mode:0, eyeL:[0.5,0.5], eyeR:[0.5,0.5], mouth:[0.5,0.5], faceScale:0};
-  const lm = freshLandmarks();
-  if (!lm || !FUNNY_EFFECTS[funnyEffect].warp) return off;
-  const p = facePoints(lm);
+  const off = {mode:0, faces:[]};
+  const faces = freshLandmarks();
+  if (!faces || !FUNNY_EFFECTS[funnyEffect].warp) return off;
   const asp = ASPECTS[state.aspect], aspect = asp.w / asp.h;
-  const dx = p.cheekR[0] - p.cheekL[0], dy = p.cheekR[1] - p.cheekL[1];
-  const faceScale = Math.sqrt(dx * dx + (dy / aspect) * (dy / aspect));
-  if (!(faceScale > 0.02)) return off;
-  const toUv = q => [q[0], 1 - q[1]];   /* display y-down -> shader vUv y-up */
-  return {mode: FUNNY_EFFECTS[funnyEffect].warp,
-          eyeL: toUv(p.eyeL), eyeR: toUv(p.eyeR), mouth: toUv(p.mouth),
-          faceScale};
+  const toUv = q => [q[0], 1 - q[1]];
+  const out = [];
+  faces.slice(0, 4).forEach(lm => {
+    const p = facePoints(lm);
+    const dx = p.cheekR[0] - p.cheekL[0], dy = p.cheekR[1] - p.cheekL[1];
+    const faceScale = Math.sqrt(dx * dx + (dy / aspect) * (dy / aspect));
+    if (faceScale > 0.02) out.push({eyeL: toUv(p.eyeL), eyeR: toUv(p.eyeR),
+                                     mouth: toUv(p.mouth), faceScale});
+  });
+  return out.length ? {mode: FUNNY_EFFECTS[funnyEffect].warp, faces: out} : off;
 }
 
 /* --- stickers (2D canvas, shared by preview overlay and export) --- */
 function drawStickers(ctx, W, H) {
-  const lm = freshLandmarks();
-  if (!lm || FUNNY_EFFECTS[funnyEffect].warp) return false;
+  const faces = freshLandmarks();
+  if (!faces || FUNNY_EFFECTS[funnyEffect].warp) return false;
+  let drew = false;
+  faces.slice(0, 4).forEach(lm => { if (drawStickersOne(ctx, W, H, lm)) drew = true; });
+  return drew;
+}
+function drawStickersOne(ctx, W, H, lm) {
   const p = facePoints(lm);
   const px = q => [q[0] * W, q[1] * H];
   const eyeL = px(p.eyeL), eyeR = px(p.eyeR), nose = px(p.nose);
@@ -1249,12 +1265,13 @@ function loadFaceMesh(urlOverride) {
       try {
         if (typeof FaceMesh === "undefined") throw new Error("FaceMesh missing");
         const fm = new FaceMesh({locateFile: f => FACE_MESH_CDN + f});
-        fm.setOptions({maxNumFaces: 1, refineLandmarks: true,
+        fm.setOptions({maxNumFaces: 4, refineLandmarks: true,
                        minDetectionConfidence: 0.5, minTrackingConfidence: 0.5});
         fm.onResults(res => {
           const faces = res && res.multiFaceLandmarks;
           if (faces && faces.length && faces[0].length >= 468) {
-            landmarks = faces[0]; landmarksAt = Date.now();
+            landmarks = faces.filter(f => f.length >= 468).slice(0, 4);
+            landmarksAt = Date.now();
           } else {
             landmarks = null;   /* lost face: clear at once, no residue */
           }
@@ -1655,7 +1672,7 @@ if (new URLSearchParams(location.search).has("test")) {
       setLm(0, 0.50, 0.64); setLm(17, 0.50, 0.69);
       setLm(234, 0.30, 0.52); setLm(454, 0.70, 0.52);
       setLm(10, 0.50, 0.24); setLm(152, 0.50, 0.78);
-      window.__filmTest = {setFakeLandmarks: lm => { landmarks = lm; landmarksAt = Date.now() + 60000; },
+      window.__filmTest = {setFakeLandmarks: lm => { landmarks = [lm]; landmarksAt = Date.now() + 60000; },
                            setFunny: (on, fx) => { funnyOn = on; funnyEffect = fx; }};
       state.mode = "camera";   /* texture still the test image */
       funnyOn = true;
