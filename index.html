@@ -542,8 +542,9 @@ async function startCamera() {
     audio: false,
     video: {
       facingMode: { ideal: state.facing },
-      width:  { ideal: 2560 },
-      height: { ideal: 1920 }
+      width:  { ideal: 4032 },
+      height: { ideal: 3024 },
+      frameRate: { ideal: 30 }
     }
   };
   stream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -556,6 +557,7 @@ async function startCamera() {
   $("hint").classList.remove("hidden");
   $("shutter").disabled = false;
   layout();
+  toast("相機解像度 " + video.videoWidth + "×" + video.videoHeight);
   const loop = () => {
     if (state.mode !== "camera") return;
     if (video.readyState >= 2 && video.videoWidth) {
