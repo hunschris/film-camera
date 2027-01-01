@@ -128,12 +128,22 @@
       linear-gradient(to bottom, transparent calc(66.666% - .5px), rgba(255,255,255,.45) calc(66.666% - .5px), rgba(255,255,255,.45) calc(66.666% + .5px), transparent calc(66.666% + .5px)); }
   #grid.on { display:block; }
   #gridBtn.on { border-color:#e8b34b; color:#ffd98a; }
+  /* ---------- funny face mode ---------- */
+  #faceOverlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:4; }
+  #funnyBar { display:none; gap:8px; padding:2px 14px 6px; overflow-x:auto; scrollbar-width:none; }
+  #funnyBar::-webkit-scrollbar { display:none; }
+  #funnyBar.open { display:flex; }
+  .funnyChip { flex:0 0 auto; background:#1c1c20; color:#cfc9bd; border:1px solid #333338;
+    border-radius:999px; padding:7px 14px; font-size:13px; cursor:pointer; white-space:nowrap; }
+  .funnyChip.sel { background:#e8b34b; color:#191408; border-color:#e8b34b; font-weight:700; }
+  #funnyBtn.on { border-color:#e8b34b; color:#ffd98a; }
 </style>
 </head>
 <body>
 <div id="app">
   <div id="topbar">
     <div class="title">底片相機</div>
+    <button class="tbtn" id="funnyBtn" type="button" aria-label="搞笑人臉">😜</button>
     <button class="tbtn" id="gridBtn" type="button" aria-label="格線">#</button>
     <button class="tbtn" id="aspectBtn" type="button">3:4</button>
     <button class="tbtn" id="flipBtn" type="button">切換鏡頭</button>
@@ -142,6 +152,7 @@
   <div id="stage">
     <div id="vfWrap">
       <canvas id="gl"></canvas>
+      <canvas id="faceOverlay"></canvas>
       <div id="filmName"></div>
       <div id="expHud"></div>
       <div id="hint" class="hidden">左右掃換底片 · 上下拖調光暗</div>
@@ -150,13 +161,15 @@
       <div id="startOverlay">
         <div class="big">🎞️</div>
         <h1>底片相機</h1>
-        <p id="startMsg">二十款原創底片風格，即時預覽、即影即有。<br>相片只在本機處理，不會上載。</p>
+        <p id="startMsg">二十三款原創底片同像素風格，即時預覽、即影即有。<br>相片只在本機處理，不會上載。</p>
         <p class="err" id="startErr"></p>
         <button class="bigbtn" id="startCamBtn" type="button">開啟相機</button>
         <button class="ghostbtn" id="startImportBtn" type="button">匯入相片套底片</button>
       </div>
     </div>
   </div>
+
+  <div id="funnyBar" aria-label="搞笑效果選擇"></div>
 
   <div id="filmStrip" aria-label="底片選擇"></div>
 
@@ -168,7 +181,6 @@
       <div class="ctl"><label>柔光</label><input type="range" id="cGlow" min="0" max="100" value="25"><output id="oGlow">25</output></div>
       <div class="ctl"><label>美顏</label><input type="range" id="cBeauty" min="0" max="100" value="30"><output id="oBeauty">30</output></div>
       <div class="ctl"><label>漏光</label><input type="range" id="cLeak" min="0" max="100" value="0"><output id="oLeak">0</output></div>
-      <div class="ctl"><label>儲存</label><span class="switch"><button type="button" id="autoSaveBtn">影完直接儲存</button></span></div>
     </div>
   </div>
 
@@ -257,7 +269,12 @@ const FILMS = [
   {name:"霓虹夜市", temp:0.26, tint:0.18, con:1.13, sat:1.34, fade:0.03, bw:0, sh:[0.02,0.00,0.07], hi:[0.13,0.02,0.02], split:0.9, grain:1.1, glow:1.5, leak:[1.0,0.35,0.25], sw:"linear-gradient(135deg,#e8483f,#7a1e5e)"},
   {name:"山霧清晨", temp:-0.18,tint:-0.06,con:0.90, sat:0.78, fade:0.15, bw:0, sh:[-0.02,0.03,0.06],hi:[0.01,0.03,0.05], split:0.7, grain:0.8, glow:1.1, leak:[0.70,0.85,0.95],sw:"linear-gradient(135deg,#c9d6d2,#6d857e)"},
   {name:"紅磚舊城", temp:0.30, tint:0.02, con:1.06, sat:1.00, fade:0.10, bw:0, sh:[0.05,0.01,-0.03],hi:[0.10,0.05,-0.04], split:0.8, grain:1.2, glow:0.8, leak:[1.0,0.50,0.22], sw:"linear-gradient(135deg,#c47a52,#5e3a30)"},
-  {name:"櫻花季節", temp:0.08, tint:0.24, con:0.92, sat:1.05, fade:0.12, bw:0, sh:[0.04,0.00,0.05], hi:[0.11,0.03,0.06], split:0.7, grain:0.7, glow:1.4, leak:[1.0,0.60,0.70], sw:"linear-gradient(135deg,#fbd3e0,#e88bb0)"}
+  {name:"櫻花季節", temp:0.08, tint:0.24, con:0.92, sat:1.05, fade:0.12, bw:0, sh:[0.04,0.00,0.05], hi:[0.11,0.03,0.06], split:0.7, grain:0.7, glow:1.4, leak:[1.0,0.60,0.70], sw:"linear-gradient(135deg,#fbd3e0,#e88bb0)"},
+  /* pixel styles: pixel 1=Game Boy 4 greens, 2=8-bit posterize, 3=1-bit dither;
+     cells = pixel columns across the frame (scaled by output size in render) */
+  {name:"像素 Game Boy", temp:0.00, tint:0.00, con:1.05, sat:1.00, fade:0.00, bw:0, sh:[0,0,0], hi:[0,0,0], split:0.0, grain:0.0, glow:0.0, leak:[0.6,0.9,0.4], pixel:1, cells:160, sw:"repeating-conic-gradient(#9bbc0f 0% 25%, #306230 0% 50%) 0 0/14px 14px"},
+  {name:"像素 8-bit",    temp:0.00, tint:0.00, con:1.08, sat:1.25, fade:0.00, bw:0, sh:[0,0,0], hi:[0,0,0], split:0.0, grain:0.0, glow:0.0, leak:[1.0,0.6,0.3], pixel:2, cells:192, sw:"repeating-conic-gradient(#e8483f 0% 25%, #2a7f9e 0% 50%) 0 0/14px 14px"},
+  {name:"像素黑白",      temp:0.00, tint:0.00, con:1.05, sat:0.00, fade:0.00, bw:1, sh:[0,0,0], hi:[0,0,0], split:0.0, grain:0.0, glow:0.0, leak:[0.9,0.9,0.9], pixel:3, cells:240, sw:"repeating-conic-gradient(#f2f2f2 0% 25%, #101010 0% 50%) 0 0/14px 14px"}
 ];
 
 const ASPECTS = [
@@ -318,6 +335,14 @@ uniform float uGlowBoost;
 uniform vec4  uUser;       /* grain, vignette, glow, beauty (0..1) */
 uniform float uLeak;       /* 0..1 */
 uniform float uLeakSeed;
+uniform float uPixelMode;  /* 0 off, 1 Game Boy, 2 8-bit, 3 1-bit */
+uniform vec2  uPixelGrid;  /* pixel cells across / down the output frame */
+uniform float uFunnyMode;  /* 0 off, 1 big eyes, 2 wide mouth */
+uniform vec2  uEyeL;       /* display-space centres, vUv coords (y up) */
+uniform vec2  uEyeR;
+uniform vec2  uMouth;
+uniform float uFaceScale;  /* face width as fraction of frame width */
+uniform float uAspect;     /* output width / height */
 
 vec2 mapUv(vec2 uv){
   vec2 p = (uv - 0.5) * uUvScale + 0.5;
@@ -326,9 +351,44 @@ vec2 mapUv(vec2 uv){
 }
 float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+/* 4x4 Bayer ordered-dither threshold, 0..1, from pixel-cell coords */
+float bayer(vec2 cell){
+  vec2 p = mod(cell, 4.0);
+  float v = 0.0;
+  /* unrolled matrix lookup via arithmetic (WebGL1: no dynamic array index) */
+  v += (p.y < 0.5) ? ((p.x < 0.5) ? 0.0 : (p.x < 1.5) ? 8.0 : (p.x < 2.5) ? 2.0 : 10.0)
+     : (p.y < 1.5) ? ((p.x < 0.5) ? 12.0 : (p.x < 1.5) ? 4.0 : (p.x < 2.5) ? 14.0 : 6.0)
+     : (p.y < 2.5) ? ((p.x < 0.5) ? 3.0 : (p.x < 1.5) ? 11.0 : (p.x < 2.5) ? 1.0 : 9.0)
+     :               ((p.x < 0.5) ? 15.0 : (p.x < 1.5) ? 7.0 : (p.x < 2.5) ? 13.0 : 5.0);
+  return (v + 0.5) / 16.0;
+}
+/* gaussian bulge: sample nearer the centre -> feature looks bigger */
+vec2 bulge(vec2 uv, vec2 centre, float radius, float strength){
+  vec2 d = (uv - centre) * vec2(uAspect, 1.0);
+  float fall = exp(-dot(d, d) / (radius * radius));
+  return centre + (uv - centre) * (1.0 - strength * fall);
+}
 
 void main(){
-  vec2 uv = mapUv(vUv);
+  vec2 pvUv = vUv;
+  /* --- pixelate first: snap to cell centres, one flat colour per cell --- */
+  vec2 cell = floor(vUv * uPixelGrid);
+  if (uPixelMode > 0.5) pvUv = (cell + 0.5) / uPixelGrid;
+  vec2 fxUv = pvUv;   /* snapped coords for leak/vignette/grain in pixel mode */
+  /* --- funny face warp (display space, before crop/mirror mapping) --- */
+  if (uFunnyMode > 0.5 && uFaceScale > 0.01) {
+    float fw = uFaceScale * uAspect;   /* face width in aspect-corrected units */
+    if (uFunnyMode < 1.5) {            /* big eyes */
+      pvUv = bulge(pvUv, uEyeL, fw * 0.20, 0.48);
+      pvUv = bulge(pvUv, uEyeR, fw * 0.20, 0.48);
+    } else {                           /* wide mouth: pull samples in sideways */
+      vec2 d = (pvUv - uMouth) * vec2(uAspect, 1.0);
+      float fall = exp(-(d.x * d.x / pow(fw * 0.34, 2.0) + d.y * d.y / pow(fw * 0.17, 2.0)));
+      pvUv.x = uMouth.x + (pvUv.x - uMouth.x) * (1.0 - 0.52 * fall);
+      pvUv.y = uMouth.y + (pvUv.y - uMouth.y) * (1.0 - 0.28 * fall);
+    }
+  }
+  vec2 uv = mapUv(pvUv);
   vec3 col = texture2D(uTex, uv).rgb;
 
   /* --- neighbour taps shared by beauty smoothing + soft glow --- */
@@ -383,22 +443,41 @@ void main(){
   if (uLeak > 0.003) {
     vec2 c1 = vec2(0.08 + uLeakSeed * 0.25, 1.02);
     vec2 c2 = vec2(1.05, 0.15 + uLeakSeed * 0.35);
-    float g1 = exp(-dot(vUv - c1, vUv - c1) * 5.5);
-    float g2 = exp(-dot(vUv - c2, vUv - c2) * 8.0) * 0.7;
-    float streak = exp(-abs(vUv.x - (0.15 + uLeakSeed * 0.2)) * 9.0) * 0.35;
+    float g1 = exp(-dot(fxUv - c1, fxUv - c1) * 5.5);
+    float g2 = exp(-dot(fxUv - c2, fxUv - c2) * 8.0) * 0.7;
+    float streak = exp(-abs(fxUv.x - (0.15 + uLeakSeed * 0.2)) * 9.0) * 0.35;
     col += uLeakColor * (g1 + g2 + streak) * uLeak * 0.55;
   }
 
   /* --- vignette --- */
-  float vig = (1.0 - smoothstep(0.35, 0.95, length((vUv - 0.5) * vec2(1.15, 1.0))));
+  float vig = (1.0 - smoothstep(0.35, 0.95, length((fxUv - 0.5) * vec2(1.15, 1.0))));
   col *= mix(1.0, vig, uUser.y * 0.85);
 
   /* --- grain --- */
   float gAmt = uUser.x * uFilmB.w;
   if (gAmt > 0.003) {
-    float n = hash(vUv * vec2(1920.0, 1440.0) + fract(uTime) * 371.0) - 0.5;
+    float n = (uPixelMode > 0.5 ? hash(cell + fract(uTime) * 371.0)
+                               : hash(vUv * vec2(1920.0, 1440.0) + fract(uTime) * 371.0)) - 0.5;
     float gl2 = clamp(luma(col), 0.0, 1.0);
     col += n * gAmt * 0.16 * (0.35 + 0.65 * (1.0 - abs(gl2 - 0.5) * 2.0));
+  }
+
+  /* --- pixel palette quantisation (last step: exact palette colours) --- */
+  if (uPixelMode > 0.5) {
+    float dith = bayer(cell) - 0.5;
+    if (uPixelMode < 1.5) {            /* Game Boy: 4 greens */
+      float lq = clamp(luma(col) + dith * 0.10, 0.0, 1.0);
+      col = lq < 0.25 ? vec3(0.059, 0.220, 0.059)        /* #0f380f */
+          : lq < 0.50 ? vec3(0.188, 0.384, 0.188)        /* #306230 */
+          : lq < 0.75 ? vec3(0.545, 0.675, 0.059)        /* #8bac0f */
+          :             vec3(0.608, 0.737, 0.059);       /* #9bbc0f */
+    } else if (uPixelMode < 2.5) {     /* 8-bit: 4 levels per channel */
+      col = clamp(col + dith * 0.07, 0.0, 1.0);
+      col = floor(col * 3.0 + 0.5) / 3.0;
+    } else {                           /* 1-bit: threshold + ordered dither */
+      float lq = luma(col) + dith * 0.42;
+      col = vec3(step(0.5, lq));
+    }
   }
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
@@ -428,7 +507,8 @@ if (gl) {
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   ["uTex","uUvScale","uMirror","uTexel","uTime","uExposure","uFilmA","uFilmB",
-   "uShadowTint","uHighTint","uLeakColor","uGlowBoost","uUser","uLeak","uLeakSeed"]
+   "uShadowTint","uHighTint","uLeakColor","uGlowBoost","uUser","uLeak","uLeakSeed",
+   "uPixelMode","uPixelGrid","uFunnyMode","uEyeL","uEyeR","uMouth","uFaceScale","uAspect"]
    .forEach(n => uni[n] = gl.getUniformLocation(prog, n));
   tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -468,6 +548,19 @@ function render(width, height) {
   gl.uniform4f(uni.uUser, state.grain/100, state.vignette/100, state.glow/100, state.beauty/100);
   gl.uniform1f(uni.uLeak, state.leak/100);
   gl.uniform1f(uni.uLeakSeed, state.leakSeed);
+  /* pixel grid: fixed cell count across the frame, so preview and
+     full-resolution export show the same block size relative to frame */
+  gl.uniform1f(uni.uPixelMode, f.pixel || 0);
+  const cellsX = f.cells || 160;
+  gl.uniform2f(uni.uPixelGrid, cellsX, Math.max(1, Math.round(cellsX * height / width)));
+  /* funny face warp uniforms (0 when off / no fresh face / photo mode) */
+  const fu = funnyUniforms();
+  gl.uniform1f(uni.uFunnyMode, fu.mode);
+  gl.uniform2f(uni.uEyeL, fu.eyeL[0], fu.eyeL[1]);
+  gl.uniform2f(uni.uEyeR, fu.eyeR[0], fu.eyeR[1]);
+  gl.uniform2f(uni.uMouth, fu.mouth[0], fu.mouth[1]);
+  gl.uniform1f(uni.uFaceScale, fu.faceScale);
+  gl.uniform1f(uni.uAspect, width / height);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
@@ -486,6 +579,7 @@ function layout() {
   wrap.style.width = Math.floor(w) + "px";
   wrap.style.height = Math.floor(h) + "px";
   drawPreview();
+  try { drawStickersPreview(); } catch (e) { /* funny module not ready yet */ }
 }
 function drawPreview() {
   if (state.mode === "none") return;
@@ -645,6 +739,8 @@ async function startCamera() {
       if (video.videoWidth !== state.srcW) { state.srcW = video.videoWidth; state.srcH = video.videoHeight; }
       uploadSource(video);
       drawPreview();
+      maybeDetect();
+      if (funnyOn) drawStickersPreview();
     }
     rafId = requestAnimationFrame(loop);
   };
@@ -707,6 +803,7 @@ async function loadPhoto(file) {
     });
   }
   stopCamera();
+  landmarks = null;
   photoSource = bmp;
   state.mode = "photo";
   state.mirror = false;
@@ -729,6 +826,259 @@ $("fileInput").addEventListener("change", async e => {
 $("albumImportBtn").addEventListener("click", () => { $("album").classList.add("hidden"); $("fileInput").click(); });
 $("startImportBtn").addEventListener("click", () => $("fileInput").click());
 
+/* ---------------- funny face mode (MediaPipe FaceMesh, on demand) ----------------
+   Loaded only when the user turns funny mode on; runs locally in the
+   browser (WASM), nothing is uploaded. Warp effects (big eyes / wide
+   mouth) go through the shader; stickers are drawn on a 2D overlay
+   and composited into the export. Photo-import mode: no funny effect. */
+const FUNNY_EFFECTS = [
+  {name:"👀 大眼",       warp:1},
+  {name:"👄 闊嘴",       warp:2},
+  {name:"🐱 貓耳狗鼻",   warp:0},
+  {name:"🕶️ 眼鏡鬍鬚",   warp:0}
+];
+const FACE_MESH_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/";
+let funnyOn = false, funnyEffect = 0;
+let faceMesh = null, faceMeshLoading = null, detecting = false, lastDetect = 0;
+let landmarks = null, landmarksAt = 0;
+
+function freshLandmarks() {
+  return (funnyOn && state.mode === "camera" && landmarks &&
+          Date.now() - landmarksAt < 350) ? landmarks : null;
+}
+/* landmark (normalised source coords, y down) -> display fraction (y down),
+   applying centre crop and front-camera mirror */
+function lmToDisplay(p) {
+  const asp = ASPECTS[state.aspect];
+  const s = uvScale(state.srcW || 1, state.srcH || 1, asp.w / asp.h);
+  let dx = (p.x - (0.5 - s[0] / 2)) / s[0];
+  const dy = (p.y - (0.5 - s[1] / 2)) / s[1];
+  if (state.mirror) dx = 1 - dx;
+  return [dx, dy];
+}
+function lmAvg(lm, idxs) {
+  let x = 0, y = 0;
+  idxs.forEach(i => { x += lm[i].x; y += lm[i].y; });
+  return {x: x / idxs.length, y: y / idxs.length};
+}
+function facePoints(lm) {
+  return {
+    eyeL: lmToDisplay(lmAvg(lm, [33, 133, 159, 145])),
+    eyeR: lmToDisplay(lmAvg(lm, [362, 263, 386, 374])),
+    nose: lmToDisplay(lm[1]),
+    mouth: lmToDisplay(lmAvg(lm, [61, 291, 13, 14])),
+    mouthL: lmToDisplay(lm[61]), mouthR: lmToDisplay(lm[291]),
+    cheekL: lmToDisplay(lm[234]), cheekR: lmToDisplay(lm[454]),
+    forehead: lmToDisplay(lm[10]), chin: lmToDisplay(lm[152])
+  };
+}
+function funnyUniforms() {
+  const off = {mode:0, eyeL:[0.5,0.5], eyeR:[0.5,0.5], mouth:[0.5,0.5], faceScale:0};
+  const lm = freshLandmarks();
+  if (!lm || !FUNNY_EFFECTS[funnyEffect].warp) return off;
+  const p = facePoints(lm);
+  const asp = ASPECTS[state.aspect], aspect = asp.w / asp.h;
+  const dx = p.cheekR[0] - p.cheekL[0], dy = p.cheekR[1] - p.cheekL[1];
+  const faceScale = Math.sqrt(dx * dx + (dy / aspect) * (dy / aspect));
+  if (!(faceScale > 0.02)) return off;
+  const toUv = q => [q[0], 1 - q[1]];   /* display y-down -> shader vUv y-up */
+  return {mode: FUNNY_EFFECTS[funnyEffect].warp,
+          eyeL: toUv(p.eyeL), eyeR: toUv(p.eyeR), mouth: toUv(p.mouth),
+          faceScale};
+}
+
+/* --- stickers (2D canvas, shared by preview overlay and export) --- */
+function drawStickers(ctx, W, H) {
+  const lm = freshLandmarks();
+  if (!lm || FUNNY_EFFECTS[funnyEffect].warp) return false;
+  const p = facePoints(lm);
+  const px = q => [q[0] * W, q[1] * H];
+  const eyeL = px(p.eyeL), eyeR = px(p.eyeR), nose = px(p.nose);
+  const cheekL = px(p.cheekL), cheekR = px(p.cheekR);
+  const fw = Math.hypot(cheekR[0] - cheekL[0], cheekR[1] - cheekL[1]);
+  if (!(fw > 10)) return false;
+  const angle = Math.atan2(eyeR[1] - eyeL[1], eyeR[0] - eyeL[0]);
+  ctx.save();
+  ctx.translate(nose[0], nose[1]);
+  ctx.rotate(angle);
+  const local = q => {   /* display px -> face-local coords (origin nose) */
+    const dx = q[0] - nose[0], dy = q[1] - nose[1];
+    const c = Math.cos(-angle), s = Math.sin(-angle);
+    return [dx * c - dy * s, dx * s + dy * c];
+  };
+  const eL = local(eyeL), eR = local(eyeR);
+  if (funnyEffect === 2) {
+    /* cat ears */
+    [-1, 1].forEach(side => {
+      const cx = side * fw * 0.34, cy = -fw * 0.58, s = fw * 0.20;
+      ctx.beginPath();
+      ctx.moveTo(cx - s, cy + s * 0.7);
+      ctx.lineTo(cx + side * s * 0.25, cy - s * 1.25);
+      ctx.lineTo(cx + s, cy + s * 0.7);
+      ctx.closePath();
+      ctx.fillStyle = "#3a3a40"; ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(cx - s * 0.55, cy + s * 0.55);
+      ctx.lineTo(cx + side * s * 0.18, cy - s * 0.75);
+      ctx.lineTo(cx + s * 0.55, cy + s * 0.55);
+      ctx.closePath();
+      ctx.fillStyle = "#f2a7bb"; ctx.fill();
+    });
+    /* dog nose + tongue */
+    ctx.beginPath();
+    ctx.ellipse(0, fw * 0.02, fw * 0.17, fw * 0.12, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#2b1c14"; ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-fw * 0.05, -fw * 0.02, fw * 0.05, fw * 0.03, -0.5, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fill();
+    const m = local(px(p.mouth));
+    ctx.beginPath();
+    ctx.ellipse(m[0], m[1] + fw * 0.16, fw * 0.11, fw * 0.15, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "#ef7d9b"; ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(m[0], m[1] + fw * 0.05); ctx.lineTo(m[0], m[1] + fw * 0.28);
+    ctx.strokeStyle = "#d1547a"; ctx.lineWidth = Math.max(2, fw * 0.015); ctx.stroke();
+  } else if (funnyEffect === 3) {
+    /* glasses */
+    ctx.strokeStyle = "#141416";
+    ctx.lineWidth = Math.max(3, fw * 0.045);
+    [eL, eR].forEach(e => {
+      ctx.beginPath();
+      ctx.arc(e[0], e[1], fw * 0.21, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.beginPath();   /* bridge + temples */
+    ctx.moveTo(eL[0] + fw * 0.21, eL[1] - fw * 0.03);
+    ctx.quadraticCurveTo(0, eL[1] - fw * 0.10, eR[0] - fw * 0.21, eR[1] - fw * 0.03);
+    ctx.moveTo(eL[0] - fw * 0.21, eL[1] - fw * 0.04);
+    ctx.lineTo(eL[0] - fw * 0.42, eL[1] - fw * 0.10);
+    ctx.moveTo(eR[0] + fw * 0.21, eR[1] - fw * 0.04);
+    ctx.lineTo(eR[0] + fw * 0.42, eR[1] - fw * 0.10);
+    ctx.stroke();
+    /* moustache */
+    ctx.fillStyle = "#2e2018";
+    [-1, 1].forEach(side => {
+      ctx.save();
+      ctx.translate(side * fw * 0.15, fw * 0.20);
+      ctx.rotate(side * 0.35);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, fw * 0.19, fw * 0.065, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+  ctx.restore();
+  return true;
+}
+function drawStickersPreview() {
+  const ov = $("faceOverlay"), wrap = $("vfWrap");
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(2, Math.round(wrap.clientWidth * dpr));
+  const h = Math.max(2, Math.round(wrap.clientHeight * dpr));
+  if (ov.width !== w || ov.height !== h) { ov.width = w; ov.height = h; }
+  const ctx = ov.getContext("2d");
+  ctx.clearRect(0, 0, w, h);
+  drawStickers(ctx, w, h);   /* no fresh face -> stays cleared, no residue */
+}
+/* export canvas: GL render + stickers composited, matching preview */
+function exportCanvas(w, h) {
+  if (!freshLandmarks() || FUNNY_EFFECTS[funnyEffect].warp) return canvas;
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  ctx.drawImage(canvas, 0, 0);
+  drawStickers(ctx, w, h);
+  return c;
+}
+
+/* --- MediaPipe loading + detection (throttled, failure-safe) --- */
+function loadFaceMesh(urlOverride) {
+  if (faceMesh) return Promise.resolve(faceMesh);
+  if (faceMeshLoading) return faceMeshLoading;
+  faceMeshLoading = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = urlOverride || (FACE_MESH_CDN + "face_mesh.js");
+    const timer = setTimeout(() => reject(new Error("timeout")), 20000);
+    script.onload = async () => {
+      try {
+        if (typeof FaceMesh === "undefined") throw new Error("FaceMesh missing");
+        const fm = new FaceMesh({locateFile: f => FACE_MESH_CDN + f});
+        fm.setOptions({maxNumFaces: 1, refineLandmarks: true,
+                       minDetectionConfidence: 0.5, minTrackingConfidence: 0.5});
+        fm.onResults(res => {
+          const faces = res && res.multiFaceLandmarks;
+          if (faces && faces.length && faces[0].length >= 468) {
+            landmarks = faces[0]; landmarksAt = Date.now();
+          } else {
+            landmarks = null;   /* lost face: clear at once, no residue */
+          }
+        });
+        if (fm.initialize) await fm.initialize();
+        clearTimeout(timer);
+        faceMesh = fm;
+        resolve(fm);
+      } catch (e) { clearTimeout(timer); reject(e); }
+    };
+    script.onerror = () => { clearTimeout(timer); reject(new Error("script load failed")); };
+    document.head.appendChild(script);
+  }).catch(e => { faceMeshLoading = null; throw e; });
+  return faceMeshLoading;
+}
+function maybeDetect() {
+  if (!funnyOn || !faceMesh || detecting || state.mode !== "camera") return;
+  const now = performance.now();
+  if (now - lastDetect < 66) return;   /* cap ~15fps detection */
+  lastDetect = now;
+  detecting = true;
+  faceMesh.send({image: video})
+    .catch(() => { landmarks = null; })
+    .then(() => { detecting = false; });
+}
+
+/* --- funny UI --- */
+const funnyBar = $("funnyBar");
+FUNNY_EFFECTS.forEach((fx, i) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "funnyChip"; b.textContent = fx.name;
+  b.addEventListener("click", () => {
+    funnyEffect = i;
+    [...funnyBar.children].forEach((el, j) => el.classList.toggle("sel", j === i));
+    drawStickersPreview();
+  });
+  funnyBar.appendChild(b);
+});
+funnyBar.children[0].classList.add("sel");
+$("funnyBtn").addEventListener("click", async () => {
+  if (funnyOn) {
+    funnyOn = false; landmarks = null;
+    $("funnyBtn").classList.remove("on");
+    funnyBar.classList.remove("open");
+    drawStickersPreview();
+    layout();
+    toast("搞笑模式已關閉");
+    return;
+  }
+  funnyOn = true;
+  $("funnyBtn").classList.add("on");
+  funnyBar.classList.add("open");
+  layout();
+  if (state.mode === "photo") toast("搞笑效果只限相機模式，匯入相片唔受影響");
+  if (!faceMesh) {
+    toast("載入緊人臉偵測…");
+    try {
+      await loadFaceMesh();
+      if (funnyOn) toast("搞笑模式開咗，對住鏡頭試下");
+    } catch (e) {
+      funnyOn = false; landmarks = null;
+      $("funnyBtn").classList.remove("on");
+      funnyBar.classList.remove("open");
+      drawStickersPreview();
+      layout();
+      toast("人臉偵測載入失敗，請檢查網絡再試；相機其他功能不受影響");
+    }
+  }
+});
+
 /* ---------------- capture / export ---------------- */
 let resultBlob = null, resultUrl = null, resultName = "";
 function captureSize() {
@@ -749,7 +1099,8 @@ async function capture() {
   if (state.mode === "photo" && photoSource) uploadSource(photoSource);
   const [w, h] = captureSize();
   render(w, h);
-  const blob = await new Promise(res => canvas.toBlob(res, "image/jpeg", 0.92));
+  const outCanvas = exportCanvas(w, h);   /* + funny stickers if active */
+  const blob = await new Promise(res => outCanvas.toBlob(res, "image/jpeg", 0.92));
   drawPreview(); /* restore preview resolution */
   if (!blob) { toast("匯出失敗，請再試一次"); return; }
   resultBlob = blob;
@@ -763,31 +1114,16 @@ async function capture() {
   $("resultImg").src = resultUrl;
   $("resultMeta").textContent = FILMS[state.film].name + " · " + w + "×" + h +
     " · " + (blob.size / 1024).toFixed(0) + " KB";
-  if (autoSave) {
-    $("result").classList.remove("hidden");
-    saveResult();
-  } else {
-    /* stay on camera: flash + save into in-app album only */
-    const fl = $("flash");
-    fl.style.transition = "none"; fl.style.opacity = "0.85";
-    requestAnimationFrame(() => { fl.style.transition = "opacity .35s"; fl.style.opacity = "0"; });
-    try {
-      await albumAdd({blob, name: resultName, film: FILMS[state.film].name, w, h, ts: Date.now()});
-      await refreshAlbumThumb();
-      toast("已存入相簿");
-    } catch (e) { toast("存入相簿失敗，請再試"); }
-  }
+  /* always: stay on camera, flash + save into in-app album only */
+  const fl = $("flash");
+  fl.style.transition = "none"; fl.style.opacity = "0.85";
+  requestAnimationFrame(() => { fl.style.transition = "opacity .35s"; fl.style.opacity = "0"; });
+  try {
+    await albumAdd({blob, name: resultName, film: FILMS[state.film].name, w, h, ts: Date.now()});
+    await refreshAlbumThumb();
+    toast("已存入相簿");
+  } catch (e) { toast("存入相簿失敗，請再試"); }
 }
-let autoSave = false;
-try { autoSave = localStorage.getItem("film-auto-save-v2") === "1"; } catch (e) {}
-function syncAutoSaveBtn() { $("autoSaveBtn").classList.toggle("on", autoSave); }
-$("autoSaveBtn").addEventListener("click", () => {
-  autoSave = !autoSave;
-  try { localStorage.setItem("film-auto-save-v2", autoSave ? "1" : "0"); } catch (e) {}
-  syncAutoSaveBtn();
-  toast(autoSave ? "影完會即刻彈出儲存" : "影完自動存入相簿，唔轉畫面");
-});
-syncAutoSaveBtn();
 async function saveResult() {
   if (!resultBlob) return;
   const file = new File([resultBlob], resultName, {type: "image/jpeg"});
@@ -989,8 +1325,122 @@ if (new URLSearchParams(location.search).has("test")) {
       /* aspect switch */
       state.aspect = 1; layout(); await renderAndExport("aspect-1x1");
       state.aspect = 2; layout(); await renderAndExport("aspect-16x9");
+      state.aspect = 0; layout();
+
+      /* --- pixel films: palette + flat blocks, read back pre-JPEG --- */
+      state.grain = 0; state.vignette = 0; state.glow = 0; state.beauty = 0; state.leak = 0;
+      const readAll = () => {
+        const px = new Uint8Array(canvas.width * canvas.height * 4);
+        gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        return px;
+      };
+      const analyse = px => {
+        const colours = new Set(); let sameAdj = 0, adj = 0;
+        for (let y = 0; y < canvas.height; y += 7) {
+          for (let x = 0; x < canvas.width; x++) {
+            const i = (y * canvas.width + x) * 4;
+            colours.add(px[i] + "," + px[i+1] + "," + px[i+2]);
+            if (x > 0) { adj++; if (px[i] === px[i-4] && px[i+1] === px[i-3] && px[i+2] === px[i-2]) sameAdj++; }
+          }
+        }
+        return {colours: [...colours], colourCount: colours.size,
+                sameAdjRatio: +(sameAdj / adj).toFixed(3)};
+      };
+      out.pixel = {};
+      const gbPalette = ["15,56,15", "48,98,48", "139,172,15", "155,188,15"];
+      for (const [idx, key] of [[20, "gameboy"], [21, "8bit"], [22, "1bit"]]) {
+        setFilm(idx, false);
+        const [w, h] = captureSize();
+        render(w, h);
+        out.pixel[key] = analyse(readAll());
+        drawPreview();
+      }
+      out.pixel.gameboyOnlyPalette =
+        out.pixel.gameboy.colours.every(c => gbPalette.includes(c));
+      out.pixel.oneBitOnlyBW =
+        out.pixel["1bit"].colours.every(c => c === "0,0,0" || c === "255,255,255");
+      out.pixel.blocksFlat = ["gameboy", "8bit", "1bit"]
+        .every(k => out.pixel[k].sameAdjRatio > 0.7);
+      /* back to a normal film: full colour range returns */
+      setFilm(1, false);
+      { const [w, h] = captureSize(); render(w, h);
+        out.pixel.normalColourCount = analyse(readAll()).colourCount; drawPreview(); }
+
+      /* --- funny face: fake landmarks drive warp + sticker composite --- */
+      const fakeLm = Array.from({length: 468}, () => ({x: 0.5, y: 0.5, z: 0}));
+      const setLm = (i, x, y) => { fakeLm[i] = {x, y, z: 0}; };
+      [33,133,159,145].forEach((i, k) => setLm(i, 0.36 + (k % 2) * 0.05, 0.40 + Math.floor(k / 2) * 0.03));
+      [362,263,386,374].forEach((i, k) => setLm(i, 0.59 + (k % 2) * 0.05, 0.40 + Math.floor(k / 2) * 0.03));
+      setLm(1, 0.50, 0.52); setLm(164, 0.50, 0.58);
+      setLm(61, 0.42, 0.66); setLm(291, 0.58, 0.66);
+      setLm(13, 0.50, 0.65); setLm(14, 0.50, 0.67);
+      setLm(0, 0.50, 0.64); setLm(17, 0.50, 0.69);
+      setLm(234, 0.30, 0.52); setLm(454, 0.70, 0.52);
+      setLm(10, 0.50, 0.24); setLm(152, 0.50, 0.78);
+      window.__filmTest = {setFakeLandmarks: lm => { landmarks = lm; landmarksAt = Date.now() + 60000; },
+                           setFunny: (on, fx) => { funnyOn = on; funnyEffect = fx; }};
+      state.mode = "camera";   /* texture still the test image */
+      funnyOn = true;
+      const diffCount = (a, b) => {
+        let n = 0;
+        for (let i = 0; i < a.length; i += 4)
+          if (Math.abs(a[i]-b[i]) + Math.abs(a[i+1]-b[i+1]) + Math.abs(a[i+2]-b[i+2]) > 30) n++;
+        return n;
+      };
+      const [cw, ch] = captureSize();
+      funnyEffect = 0; landmarks = null;
+      render(cw, ch); const basePx = readAll();
+      window.__filmTest.setFakeLandmarks(fakeLm);
+      render(cw, ch); const warpPx = readAll();
+      out.funny = {warpDiffPixels: diffCount(basePx, warpPx)};
+      funnyEffect = 1; landmarks = null; render(cw, ch); const basePx2 = readAll();
+      window.__filmTest.setFakeLandmarks(fakeLm);
+      render(cw, ch); out.funny.mouthWarpDiffPixels = diffCount(basePx2, readAll());
+      /* sticker composite (cat ears + dog nose, then glasses) */
+      for (const [fx, key] of [[2, "stickerDiffPixels"], [3, "glassesDiffPixels"]]) {
+        funnyEffect = fx;
+        window.__filmTest.setFakeLandmarks(fakeLm);
+        render(cw, ch);
+        const comp = exportCanvas(cw, ch);
+        const cctx = comp.getContext("2d");
+        const compPx = cctx.getImageData(0, 0, cw, ch).data;
+        const base2d = document.createElement("canvas");
+        base2d.width = cw; base2d.height = ch;
+        base2d.getContext("2d").drawImage(canvas, 0, 0);
+        const baseData = base2d.getContext("2d").getImageData(0, 0, cw, ch).data;
+        out.funny[key] = diffCount(baseData, compPx);
+      }
+      /* stale landmarks -> no warp, no stickers (no residue) */
+      landmarksAt = Date.now() - 10000;
+      out.funny.staleCleared = freshLandmarks() === null &&
+        funnyUniforms().mode === 0;
+      /* mirror: subject-left eye must display on the right when mirrored */
+      state.mirror = true;
+      const mp = facePoints(fakeLm);
+      out.funny.mirrorFlips = mp.eyeL[0] > mp.eyeR[0];
+      state.mirror = false;
+      funnyOn = false; landmarks = null;
+      /* CDN url + load-failure fallback (bad path must reject, not hang) */
+      out.funny.cdn = FACE_MESH_CDN + "face_mesh.js";
+      out.funny.loadFailureRejects = await loadFaceMesh("no-such-face-mesh.js")
+        .then(() => false).catch(() => true);
+      /* capture -> in-app album still works */
+      state.mode = "photo"; setFilm(1, false);
+      state.grain = 20; state.vignette = 35; state.glow = 25; state.beauty = 30;
+      const before = ((await albumAll()) || []).length;
+      await capture();
+      const after = ((await albumAll()) || []).length;
+      out.albumCapture = {before, after, ok: after === before + 1};
+      drawPreview();
+
       out.ok = out.filmDiffers && out.bwIsGrey && out.exposureBrightens &&
-               out.results.every(r => r.bytes > 5000);
+               out.results.every(r => r.bytes > 5000) &&
+               out.pixel.gameboyOnlyPalette && out.pixel.oneBitOnlyBW &&
+               out.pixel.blocksFlat && out.pixel.normalColourCount > 100 &&
+               out.funny.warpDiffPixels > 500 && out.funny.mouthWarpDiffPixels > 500 &&
+               out.funny.stickerDiffPixels > 500 && out.funny.glassesDiffPixels > 200 &&
+               out.funny.staleCleared && out.funny.mirrorFlips &&
+               out.funny.loadFailureRejects && out.albumCapture.ok;
     } catch (err) {
       out.ok = false; out.error = String(err && err.message || err);
     }
