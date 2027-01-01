@@ -38,8 +38,6 @@
     background:rgba(0,0,0,.45); border-radius:999px; padding:6px 10px; font-size:12px; color:#ffd98a;
     opacity:0; transition:opacity .3s; }
   #expHud.show { opacity:1; }
-  #hint { position:absolute; left:0; right:0; bottom:10px; text-align:center; pointer-events:none;
-    font-size:11px; color:rgba(255,255,255,.75); text-shadow:0 1px 6px rgba(0,0,0,.8); }
   /* ---------- start / fallback overlay ---------- */
   #startOverlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
     gap:14px; background:linear-gradient(160deg,#17171c,#0b0b0d); padding:28px; text-align:center; z-index:5; }
@@ -131,7 +129,7 @@
       linear-gradient(to bottom, transparent calc(66.666% - .5px), rgba(255,255,255,.45) calc(66.666% - .5px), rgba(255,255,255,.45) calc(66.666% + .5px), transparent calc(66.666% + .5px)); }
   #grid.on { display:block; }
   #gridBtn.on { border-color:#e8b34b; color:#ffd98a; }
-  #zoomBar { position:absolute; left:50%; bottom:34px; transform:translateX(-50%); z-index:7;
+  #zoomBar { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); z-index:7;
     display:flex; gap:2px; background:rgba(10,10,12,.45); border-radius:999px; padding:3px; }
   #zoomBar button { border:0; background:transparent; color:#fff; font-size:13px; font-weight:600;
     width:38px; height:38px; border-radius:50%; cursor:pointer; text-shadow:0 1px 3px #000; }
@@ -163,7 +161,6 @@
       <canvas id="faceOverlay"></canvas>
       <div id="filmName"></div>
       <div id="expHud"></div>
-      <div id="hint" class="hidden">左右掃換底片 · 上下拖調光暗</div>
       <div id="zoomBar"><button type="button" data-z="0.5">.5</button><button type="button" data-z="1" class="on">1×</button><button type="button" data-z="2">2</button></div>
       <div id="grid"></div>
       <div id="flash"></div>
@@ -761,7 +758,6 @@ async function startCamera() {
   state.mirror = state.facing === "user";
   state.srcW = video.videoWidth; state.srcH = video.videoHeight;
   $("startOverlay").classList.add("hidden");
-  $("hint").classList.remove("hidden");
   $("shutter").disabled = false;
   layout();
   toast("相機解像度 " + video.videoWidth + "×" + video.videoHeight);
@@ -889,7 +885,6 @@ async function loadPhoto(file) {
   state.srcW = bmp.width; state.srcH = bmp.height;
   uploadSource(bmp);
   $("startOverlay").classList.add("hidden");
-  $("hint").classList.remove("hidden");
   $("shutter").disabled = false;
   $("shutter").setAttribute("aria-label", "匯出相片");
   layout();
