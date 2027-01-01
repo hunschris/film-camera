@@ -67,7 +67,8 @@
     border-top:1px solid #333338; border-radius:18px 18px 0 0;
     transform:translateY(calc(100% + 100px)); transition:transform .32s ease; }
   #adjust.open { transform:translateY(0); }
-  #adjustInner { padding:14px 18px 16px; display:grid; grid-template-columns:1fr 1fr; gap:4px 22px; }
+  #adjustHead { display:flex; justify-content:flex-end; gap:8px; padding:12px 14px 0; }
+  #adjustInner { padding:10px 18px 16px; display:grid; grid-template-columns:1fr 1fr; gap:4px 22px; }
   .ctl { display:flex; align-items:center; gap:8px; font-size:12.5px; color:#cfc9bd; padding:3px 0; }
   .ctl label { flex:0 0 34px; }
   .ctl output { flex:0 0 30px; text-align:right; color:#ffd98a; font-variant-numeric:tabular-nums; }
@@ -185,6 +186,10 @@
   <div id="filmStrip" aria-label="底片選擇"></div>
 
   <div id="adjust">
+    <div id="adjustHead">
+      <button class="tbtn" id="savePresetBtn" type="button">儲存為預設</button>
+      <button class="tbtn" id="applyPresetBtn" type="button">預設</button>
+    </div>
     <div id="adjustInner">
       <div class="ctl"><label>曝光</label><input type="range" id="cExposure" min="-100" max="100" value="0"><output id="oExposure">0</output></div>
       <div class="ctl"><label>顆粒</label><input type="range" id="cGrain" min="0" max="100" value="20"><output id="oGrain">20</output></div>
@@ -631,6 +636,37 @@ function setFilm(i, announce) {
 }
 
 /* ---------------- controls ---------------- */
+const PRESET_KEYS = {cExposure:"exposure", cGrain:"grain", cVignette:"vignette",
+                     cGlow:"glow", cBeauty:"beauty", cLeak:"leak"};
+function loadPreset() {
+  try { return JSON.parse(localStorage.getItem("film-adjust-preset") || "null"); }
+  catch (e) { return null; }
+}
+function presetValue(id, fallback) {
+  const p = loadPreset();
+  const k = PRESET_KEYS[id];
+  return p && typeof p[k] === "number" ? p[k] : fallback;
+}
+$("savePresetBtn").addEventListener("click", () => {
+  const p = {exposure: state.exposure, grain: state.grain, vignette: state.vignette,
+             glow: state.glow, beauty: state.beauty, leak: state.leak};
+  try { localStorage.setItem("film-adjust-preset", JSON.stringify(p)); } catch (e) {}
+  toast("已儲存為預設");
+});
+$("applyPresetBtn").addEventListener("click", () => {
+  for (const id of Object.keys(PRESET_KEYS)) {
+    const el = $(id);
+    if (id === "cExposure") {
+      state.exposure = presetValue(id, 0);
+      syncExposureUI();
+    } else {
+      el.value = presetValue(id, Number(el.defaultValue));
+      el.dispatchEvent(new Event("input"));
+    }
+  }
+  if (state.mode === "photo") drawPreview();
+  toast("已回復預設");
+});
 function doubleTapReset(el, apply) {
   const ctl = el.closest(".ctl");
   let lastTap = 0, downX = 0, downY = 0;
@@ -650,7 +686,7 @@ function bindSlider(id, outId, key, fmt) {
     if (state.mode === "photo") drawPreview();
   });
   doubleTapReset(el, () => {
-    el.value = el.defaultValue;
+    el.value = presetValue(id, Number(el.defaultValue));
     el.dispatchEvent(new Event("input"));
     toast(el.closest(".ctl").querySelector("label").textContent + "已重設");
   });
@@ -666,7 +702,7 @@ $("cExposure").addEventListener("input", e => {
   if (state.mode === "photo") drawPreview();
 });
 doubleTapReset($("cExposure"), () => {
-  state.exposure = 0;
+  state.exposure = presetValue("cExposure", 0);
   syncExposureUI();
   if (state.mode === "photo") drawPreview();
   toast("曝光已重設");
