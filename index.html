@@ -1155,9 +1155,12 @@ FUNNY_EFFECTS.forEach((fx, i) => {
   const b = document.createElement("button");
   b.type = "button"; b.className = "funnyChip"; b.textContent = fx.name;
   b.addEventListener("click", () => {
+    if (funnyEffect === i && b.classList.contains("sel")) {
+      funnyBar.classList.remove("open");   /* tap selected (yellow) again: close */
+      return;
+    }
     funnyEffect = i;
     [...funnyBar.children].forEach((el, j) => el.classList.toggle("sel", j === i));
-    funnyBar.classList.remove("open");
     drawStickersPreview();
   });
   funnyBar.appendChild(b);
