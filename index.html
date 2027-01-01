@@ -131,6 +131,11 @@
       linear-gradient(to bottom, transparent calc(66.666% - .5px), rgba(255,255,255,.45) calc(66.666% - .5px), rgba(255,255,255,.45) calc(66.666% + .5px), transparent calc(66.666% + .5px)); }
   #grid.on { display:block; }
   #gridBtn.on { border-color:#e8b34b; color:#ffd98a; }
+  #zoomBar { position:absolute; left:50%; bottom:34px; transform:translateX(-50%); z-index:7;
+    display:flex; gap:2px; background:rgba(10,10,12,.45); border-radius:999px; padding:3px; }
+  #zoomBar button { border:0; background:transparent; color:#fff; font-size:13px; font-weight:600;
+    width:38px; height:38px; border-radius:50%; cursor:pointer; text-shadow:0 1px 3px #000; }
+  #zoomBar button.on { background:rgba(60,60,66,.9); color:#ffd98a; }
   /* ---------- funny face mode ---------- */
   #faceOverlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:4; }
   #funnyBar { display:none; gap:8px; padding:2px 14px 6px; overflow-x:auto; scrollbar-width:none; }
@@ -159,6 +164,7 @@
       <div id="filmName"></div>
       <div id="expHud"></div>
       <div id="hint" class="hidden">左右掃換底片 · 上下拖調光暗</div>
+      <div id="zoomBar"><button type="button" data-z="0.5">.5</button><button type="button" data-z="1" class="on">1×</button><button type="button" data-z="2">2</button></div>
       <div id="grid"></div>
       <div id="flash"></div>
       <div id="startOverlay">
@@ -295,7 +301,8 @@ const state = {
   facing: "environment",
   mirror: false,
   srcW: 0, srcH: 0,
-  leakSeed: Math.random()
+  leakSeed: Math.random(),
+  zoom: 1, lens: "main", deviceId: null
 };
 
 const $ = id => document.getElementById(id);
@@ -537,7 +544,8 @@ function render(width, height) {
   const f = FILMS[state.film];
   const asp = ASPECTS[state.aspect];
   const s = uvScale(state.srcW, state.srcH, asp.w / asp.h);
-  gl.uniform2f(uni.uUvScale, s[0], s[1]);
+  const zc = state.mode === "camera" ? state.zoom : 1;
+  gl.uniform2f(uni.uUvScale, s[0] / zc, s[1] / zc);
   gl.uniform1f(uni.uMirror, state.mirror ? 1 : 0);
   gl.uniform2f(uni.uTexel, 1 / state.srcW, 1 / state.srcH);
   gl.uniform1f(uni.uTime, performance.now() / 1000);
@@ -740,7 +748,7 @@ async function startCamera() {
   const constraints = {
     audio: false,
     video: {
-      facingMode: { ideal: state.facing },
+      ...(state.deviceId ? {deviceId: {exact: state.deviceId}} : {facingMode: {ideal: state.facing}}),
       width:  { ideal: 4032 },
       height: { ideal: 3024 },
       frameRate: { ideal: 30 }
@@ -798,6 +806,7 @@ $("startCamBtn").addEventListener("click", async () => {
 });
 $("flipBtn").addEventListener("click", async () => {
   state.facing = state.facing === "environment" ? "user" : "environment";
+  state.lens = "main"; state.deviceId = null; state.zoom = 1; syncZoomBar();
   if (state.mode === "camera") {
     try { await startCamera(); }
     catch (e) {
@@ -809,6 +818,46 @@ $("flipBtn").addEventListener("click", async () => {
     toast(state.facing === "user" ? "將使用前置鏡頭" : "將使用後置鏡頭");
   }
 });
+
+/* ---------------- zoom .5 / 1x / 2 ---------------- */
+function syncZoomBar() {
+  const cur = state.lens === "ultra" ? "0.5" : String(state.zoom);
+  document.querySelectorAll("#zoomBar button").forEach(b =>
+    b.classList.toggle("on", b.dataset.z === cur));
+}
+async function setZoom(z) {
+  if (state.mode !== "camera") { toast("開咗相機先用到變焦"); return; }
+  if (z === 0.5) {
+    if (state.facing !== "environment") { toast("前置鏡頭冇 0.5×"); return; }
+    if (state.lens === "ultra") return;
+    let ultra = null;
+    try {
+      const devs = await navigator.mediaDevices.enumerateDevices();
+      ultra = devs.find(d => d.kind === "videoinput" &&
+        /ultra|超廣|超广|0\.5/i.test(d.label || ""));
+    } catch (e) {}
+    if (!ultra) { toast("Safari 未開放超廣角鏡頭俾網頁"); return; }
+    state.deviceId = ultra.deviceId; state.lens = "ultra"; state.zoom = 1;
+    try { await startCamera(); }
+    catch (e) {
+      state.deviceId = null; state.lens = "main";
+      toast("超廣角開啟失敗，已保留主鏡頭");
+      try { await startCamera(); } catch (e2) { cameraError(e2); }
+    }
+    syncZoomBar();
+    return;
+  }
+  if (state.lens === "ultra") {
+    state.deviceId = null; state.lens = "main";
+    try { await startCamera(); } catch (e) { cameraError(e); }
+  }
+  state.zoom = z;
+  syncZoomBar();
+  toast(z === 2 ? "2× 數碼變焦" : "1× 主鏡頭");
+}
+document.querySelectorAll("#zoomBar button").forEach(b =>
+  b.addEventListener("click", () => setZoom(Number(b.dataset.z))));
+$("zoomBar").addEventListener("pointerdown", e => e.stopPropagation());
 
 /* ---------------- import photo ---------------- */
 let photoSource = null;
@@ -1108,8 +1157,9 @@ let resultBlob = null, resultUrl = null, resultName = "";
 function captureSize() {
   const asp = ASPECTS[state.aspect];
   const s = uvScale(state.srcW, state.srcH, asp.w / asp.h);
-  let w = Math.round(state.srcW * s[0]);
-  let h = Math.round(state.srcH * s[1]);
+  const zc = state.mode === "camera" ? state.zoom : 1;
+  let w = Math.round(state.srcW * s[0] / zc);
+  let h = Math.round(state.srcH * s[1] / zc);
   const MAX = 4096;
   if (Math.max(w, h) > MAX) {
     const k = MAX / Math.max(w, h);
